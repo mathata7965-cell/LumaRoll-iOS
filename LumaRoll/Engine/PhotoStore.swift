@@ -116,7 +116,7 @@ final class PhotoStore: ObservableObject {
             captureDate: photo.createdAt
         )
 
-        let newDeveloped = FilmColorEngine.shared.developPhoto(original, options: options)
+        let newDeveloped = FilmColorEngine.shared.developPhoto(original, options: options, frameNumber: photo.frameNumber)
         let developedURL = baseDirectory.appendingPathComponent(photo.developedFilename)
         if let devData = newDeveloped.jpegData(compressionQuality: 0.92) {
             try? devData.write(to: developedURL, options: .atomic)

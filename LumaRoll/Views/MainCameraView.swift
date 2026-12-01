@@ -9,86 +9,93 @@ struct MainCameraView: View {
     @State private var showCameraShelf = false
     @State private var showDarkroomGallery = false
     @State private var showPhotoImport = false
-    @State private var showExposureSlider = false
+    @State private var showAccessoryTray = false
     @State private var focusReticlePoint: CGPoint? = nil
     @State private var focusHideTask: DispatchWorkItem? = nil
 
     private var effectiveViewfinderRatio: CGFloat {
-        if cameraManager.activeProfile.recipe.isHalfFrame {
+        if cameraManager.activeProfile.isFisheye {
+            return 1.0
+        }
+        switch cameraManager.activeProfile.lutSpec.frameStyle {
+        case .halfFrameDiptych, .filmSprocket135:
             return 2.0 / 3.0
+        case .instantPolaroid:
+            return 4.0 / 4.6
+        case .instaxMini:
+            return 3.0 / 4.0
+        case .none:
+            return cameraManager.aspectRatio.portraitWidthToHeight
         }
-        if cameraManager.activeProfile.recipe.isInstantFrame {
-            return 4.0 / 5.0
-        }
-        return cameraManager.aspectRatio.portraitWidthToHeight
     }
 
     private var pendingShutterBadge: String? {
-        if cameraManager.pendingHalfFrameFirst != nil {
-            return "2/2"
-        }
-        if cameraManager.pendingDoubleExposureFirst != nil {
+        if cameraManager.pendingHalfFrameFirst != nil || cameraManager.pendingDoubleExposureFirst != nil {
             return "2/2"
         }
         return nil
     }
 
+    private var hasActiveAccessory: Bool {
+        cameraManager.lightLeakEnabled
+            || cameraManager.doubleExposureEnabled
+            || cameraManager.timerMode != .off
+            || abs(cameraManager.exposureBias) >= 0.05
+    }
+
     var body: some View {
         ZStack {
-            // Anodized matte camera body backdrop
-            Color(hex: 0x0B0B0D).ignoresSafeArea()
+            // Pure OLED obsidian camera canvas
+            Color(hex: 0x060607).ignoresSafeArea()
 
             VStack(spacing: 0) {
-                topHardwareToolbar
-                    .padding(.top, 4)
+                // Ultra-clean 3-item top bar
+                minimalTopBar
+                    .padding(.horizontal, 18)
+                    .padding(.top, 6)
+                    .padding(.bottom, 10)
 
-                // Center Optical Viewfinder Stage
+                // Spacious, distraction-free optical viewfinder
                 viewfinderStage
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, 12)
 
-                // Lens Zoom, EV Bias & Flip Camera Strip
-                lensControlStrip
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 8)
+                // Collapsible Dazz Accessory Tray (hidden by default for Zen minimalism)
+                if showAccessoryTray {
+                    accessoryTray
+                        .padding(.horizontal, 14)
+                        .padding(.top, 10)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
 
-                // Quick 8-Camera Film Dial
-                FilmDialBar(
-                    activeProfile: $cameraManager.activeProfile,
-                    cameras: CameraProfile.allCameras
-                )
-                .padding(.bottom, 12)
-
-                // Bottom Tactile Shutter & Camera Body Deck
-                bottomShutterDeck
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 14)
+                // Single clean tactile bottom console
+                minimalBottomDeck
+                    .padding(.horizontal, 22)
+                    .padding(.top, 18)
+                    .padding(.bottom, 16)
             }
 
-            // Toast notification banner
+            // Whisper-quiet toast feedback
             if let toast = cameraManager.statusToast {
                 VStack {
                     Text(toast)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundColor(.white)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
-                        .background(Color.black.opacity(0.84))
+                        .background(Color(hex: 0x161619).opacity(0.92))
                         .overlay(
-                            Capsule()
-                                .stroke(cameraManager.activeProfile.accentColor.opacity(0.7), lineWidth: 1)
+                            Capsule().stroke(Color.white.opacity(0.14), lineWidth: 0.8)
                         )
                         .clipShape(Capsule())
-                        .padding(.top, 64)
+                        .padding(.top, 56)
                     Spacer()
                 }
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .transition(.opacity)
                 .allowsHitTesting(false)
             }
         }
         .preferredColorScheme(.dark)
-        .statusBarHidden(false)
         .onAppear {
             cameraManager.photoStore = photoStore
             cameraManager.checkPermissionsAndStart()
@@ -117,124 +124,76 @@ struct MainCameraView: View {
         }
     }
 
-    // MARK: - Top Hardware Toolbar
+    // MARK: - Minimal Top Bar (3 Controls Only)
 
-    private var topHardwareToolbar: some View {
-        HStack(spacing: 0) {
-            // Flash
-            toolbarButton(
-                icon: cameraManager.flashPreference.iconName,
-                label: cameraManager.flashPreference.rawValue,
-                isActive: cameraManager.flashPreference != .off
-            ) {
+    private var minimalTopBar: some View {
+        HStack {
+            // Left: Flash
+            Button {
                 SoundHapticEngine.shared.playButtonTap()
                 cameraManager.flashPreference = cameraManager.flashPreference.next
+            } label: {
+                Image(systemName: cameraManager.flashPreference.iconName)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(
+                        cameraManager.flashPreference == .off
+                        ? Color.white.opacity(0.65)
+                        : cameraManager.activeProfile.accentColor
+                    )
+                    .frame(width: 36, height: 36)
+                    .contentShape(Circle())
             }
+            .buttonStyle(.plain)
 
-            // Aspect Ratio
-            toolbarButton(
-                icon: "aspectratio",
-                label: aspectButtonLabel,
-                isActive: true
-            ) {
-                SoundHapticEngine.shared.playButtonTap()
-                if cameraManager.activeProfile.recipe.isHalfFrame {
-                    cameraManager.showToast("HALF 35 固定為半格 2:3 雙連幅")
-                } else if cameraManager.activeProfile.recipe.isInstantFrame {
-                    cameraManager.showToast("INST C 固定為經典拍立得相紙比例")
-                } else {
-                    cameraManager.aspectRatio = cameraManager.aspectRatio.next
+            Spacer()
+
+            // Center: Sleek Active Camera Pill -> Opens 20-Camera Collection
+            Button {
+                SoundHapticEngine.shared.playDialTick()
+                showCameraShelf = true
+            } label: {
+                HStack(spacing: 7) {
+                    Circle()
+                        .fill(cameraManager.activeProfile.accentColor)
+                        .frame(width: 6, height: 6)
+
+                    Text(cameraManager.activeProfile.code)
+                        .font(.system(size: 13, weight: .bold, design: .monospaced))
+                        .foregroundColor(.white)
+
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundColor(Color.white.opacity(0.45))
                 }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .background(
+                    Capsule()
+                        .fill(Color(hex: 0x151518))
+                        .overlay(
+                            Capsule().stroke(Color.white.opacity(0.1), lineWidth: 0.8)
+                        )
+                )
             }
+            .buttonStyle(.plain)
 
-            // Quartz Date Stamp
-            toolbarButton(
-                icon: "calendar",
-                label: cameraManager.dateStamp.shortBadge,
-                isActive: cameraManager.dateStamp != .off,
-                activeColor: Color(hex: 0xFF6B2B)
-            ) {
-                SoundHapticEngine.shared.playButtonTap()
-                cameraManager.dateStamp = cameraManager.dateStamp.next
-            }
+            Spacer()
 
-            // Random Light Leak
-            toolbarButton(
-                icon: "sun.max.fill",
-                label: "漏光",
-                isActive: cameraManager.lightLeakEnabled,
-                activeColor: Color(hex: 0xFF8A3D)
-            ) {
-                SoundHapticEngine.shared.playButtonTap()
-                cameraManager.lightLeakEnabled.toggle()
+            // Right: Flip Camera
+            Button {
+                cameraManager.toggleCameraPosition()
+            } label: {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(Color.white.opacity(0.75))
+                    .frame(width: 36, height: 36)
+                    .contentShape(Circle())
             }
-
-            // Double Exposure
-            toolbarButton(
-                icon: "square.on.square",
-                label: "重曝",
-                isActive: cameraManager.doubleExposureEnabled && !cameraManager.activeProfile.recipe.isHalfFrame
-            ) {
-                SoundHapticEngine.shared.playButtonTap()
-                if cameraManager.activeProfile.recipe.isHalfFrame {
-                    cameraManager.showToast("半格相機模式不支援同時雙重曝光")
-                } else {
-                    cameraManager.doubleExposureEnabled.toggle()
-                    if cameraManager.doubleExposureEnabled {
-                        cameraManager.showToast("已開啟雙重曝光：連拍兩張自動疊影")
-                    }
-                }
-            }
-
-            // Self Timer
-            toolbarButton(
-                icon: "timer",
-                label: cameraManager.timerMode.label,
-                isActive: cameraManager.timerMode != .off
-            ) {
-                SoundHapticEngine.shared.playButtonTap()
-                cameraManager.timerMode = cameraManager.timerMode.next
-            }
+            .buttonStyle(.plain)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 8)
-        .background(
-            Color(hex: 0x131316)
-                .overlay(alignment: .bottom) {
-                    Rectangle().fill(Color.white.opacity(0.07)).frame(height: 0.7)
-                }
-        )
     }
 
-    private var aspectButtonLabel: String {
-        if cameraManager.activeProfile.recipe.isHalfFrame { return "HALF" }
-        if cameraManager.activeProfile.recipe.isInstantFrame { return "INST" }
-        return cameraManager.aspectRatio.rawValue
-    }
-
-    private func toolbarButton(
-        icon: String,
-        label: String,
-        isActive: Bool,
-        activeColor: Color? = nil,
-        action: @escaping () -> Void
-    ) -> some View {
-        let tint = isActive ? (activeColor ?? cameraManager.activeProfile.accentColor) : Color.white.opacity(0.52)
-        return Button(action: action) {
-            VStack(spacing: 3) {
-                Image(systemName: icon)
-                    .font(.system(size: 14, weight: .semibold))
-                Text(label)
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-            }
-            .foregroundColor(tint)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 2)
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: - Optical Viewfinder Stage
+    // MARK: - Pure Optical Viewfinder
 
     private var viewfinderStage: some View {
         GeometryReader { geo in
@@ -246,9 +205,14 @@ struct MainCameraView: View {
                         .frame(width: fitted.width, height: fitted.height)
                 } else {
                     ZStack {
-                        // Real-time GPU Metal Film Preview
+                        // GPU Real-Time 3D LUT Film Preview
                         MetalCameraPreview(bridge: cameraManager.previewBridge) { tapPoint, viewSize in
                             guard viewSize.width > 0, viewSize.height > 0 else { return }
+                            if showAccessoryTray {
+                                withAnimation(.easeOut(duration: 0.18)) {
+                                    showAccessoryTray = false
+                                }
+                            }
                             let normalized = CGPoint(
                                 x: max(0, min(1, tapPoint.x / viewSize.width)),
                                 y: max(0, min(1, tapPoint.y / viewSize.height))
@@ -257,7 +221,7 @@ struct MainCameraView: View {
                             showFocusReticle(at: tapPoint)
                         }
 
-                        // Double Exposure translucent ghost overlay
+                        // Double Exposure ghost overlay
                         if let firstExposure = cameraManager.pendingDoubleExposureFirst {
                             Image(uiImage: firstExposure)
                                 .resizable()
@@ -269,14 +233,56 @@ struct MainCameraView: View {
                                 .allowsHitTesting(false)
                         }
 
-                        // Rule-of-thirds vintage ground glass grid
+                        // Optional minimal Rule-of-Thirds grid (off by default)
                         if cameraManager.showGrid {
                             viewfinderGrid
                                 .allowsHitTesting(false)
                         }
 
-                        // Optical viewfinder corner marks & subtle telemetry
-                        viewfinderHUD(frameSize: fitted)
+                        // Minimal conditional HUD (only active multi-shot badge, zoom pill, or date preview)
+                        VStack {
+                            HStack {
+                                if let firstHalf = cameraManager.pendingHalfFrameFirst {
+                                    pendingFramePill(image: firstHalf, title: "半格 1/2")
+                                } else if let firstDbl = cameraManager.pendingDoubleExposureFirst {
+                                    pendingFramePill(image: firstDbl, title: "重曝 1/2")
+                                }
+                                Spacer()
+                            }
+                            .padding(12)
+
+                            Spacer()
+
+                            ZStack {
+                                // Subtle centered lens zoom pill (back camera only)
+                                if !cameraManager.isUsingFrontCamera {
+                                    HStack(spacing: 2) {
+                                        if cameraManager.supportsUltraWide {
+                                            zoomDot("0.5", factor: 0.5)
+                                        }
+                                        zoomDot("1×", factor: 1.0)
+                                        zoomDot("2×", factor: 2.0)
+                                    }
+                                    .padding(3)
+                                    .background(Color.black.opacity(0.42))
+                                    .clipShape(Capsule())
+                                }
+
+                                // Subtle live quartz date preview on bottom-right
+                                if let stamp = cameraManager.dateStamp.formattedText() {
+                                    HStack {
+                                        Spacer()
+                                        Text(stamp)
+                                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                            .foregroundColor(Color(hex: 0xFF7B33).opacity(0.88))
+                                            .shadow(color: Color(hex: 0xFF2E00).opacity(0.8), radius: 4)
+                                    }
+                                    .allowsHitTesting(false)
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 10)
+                        }
 
                         // Focus reticle
                         if let pt = focusReticlePoint {
@@ -286,114 +292,309 @@ struct MainCameraView: View {
                             )
                         }
 
-                        // Mechanical shutter curtain blink
+                        // Mechanical shutter curtain blackout
                         if cameraManager.shutterBlinkTrigger {
                             Color.black
                                 .transition(.opacity)
                                 .allowsHitTesting(false)
                         }
 
-                        // Countdown big overlay
+                        // Countdown numeral
                         if let sec = cameraManager.countdownRemaining {
                             Text("\(sec)")
-                                .font(.system(size: 86, weight: .black, design: .monospaced))
-                                .foregroundColor(cameraManager.activeProfile.accentColor)
-                                .shadow(color: .black.opacity(0.7), radius: 12)
-                                .transition(.scale.combined(with: .opacity))
+                                .font(.system(size: 82, weight: .bold, design: .monospaced))
+                                .foregroundColor(.white)
+                                .shadow(color: .black.opacity(0.65), radius: 12)
                         }
 
-                        // Developing badge
+                        // Subtle developing indicator
                         if cameraManager.isDeveloping {
-                            HStack(spacing: 8) {
-                                ProgressView()
-                                    .tint(.white)
-                                    .scaleEffect(0.85)
-                                Text("底片沖印中...")
-                                    .font(.system(size: 12, weight: .bold, design: .monospaced))
-                                    .foregroundColor(.white)
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(Color.black.opacity(0.75))
-                            .clipShape(Capsule())
+                            ProgressView()
+                                .tint(.white)
+                                .padding(12)
+                                .background(Color.black.opacity(0.6))
+                                .clipShape(Circle())
                         }
                     }
                     .frame(width: fitted.width, height: fitted.height)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(Color.white.opacity(0.16), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(Color.white.opacity(0.11), lineWidth: 0.8)
                     )
-                    .shadow(color: .black.opacity(0.65), radius: 14, y: 5)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
     }
 
-    private func viewfinderHUD(frameSize: CGSize) -> some View {
-        VStack {
-            // Top telemetry bar inside viewfinder
-            HStack(alignment: .top) {
-                // Pending Half-Frame or Double-Exposure thumbnail pill
-                if let firstHalf = cameraManager.pendingHalfFrameFirst {
-                    pendingFramePill(image: firstHalf, title: "半格 1/2")
-                } else if let firstDbl = cameraManager.pendingDoubleExposureFirst {
-                    pendingFramePill(image: firstDbl, title: "重曝 1/2")
-                } else {
-                    // Active film badge
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(cameraManager.activeProfile.accentColor)
-                            .frame(width: 6, height: 6)
-                        Text("\(cameraManager.activeProfile.code) • \(cameraManager.activeProfile.isoLabel)")
-                            .font(.system(size: 10, weight: .bold, design: .monospaced))
-                            .foregroundColor(.white.opacity(0.9))
+    private func zoomDot(_ label: String, factor: CGFloat) -> some View {
+        let isSelected = abs(cameraManager.currentDisplayZoom - factor) < 0.25
+        return Button {
+            cameraManager.setDisplayZoom(factor)
+        } label: {
+            Text(label)
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .foregroundColor(isSelected ? cameraManager.activeProfile.accentColor : Color.white.opacity(0.75))
+                .frame(width: 30, height: 22)
+                .background(isSelected ? Color.white.opacity(0.14) : Color.clear)
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Collapsible Accessory / FX Tray
+
+    private var accessoryTray: some View {
+        VStack(spacing: 12) {
+            // Row 1: 6 sleek tactile switches
+            HStack(spacing: 0) {
+                accessoryItem(
+                    icon: "aspectratio",
+                    label: aspectLabel,
+                    isActive: !cameraManager.activeProfile.locksAspectRatio
+                ) {
+                    if cameraManager.activeProfile.isHalfFrame {
+                        cameraManager.showToast("HALF 35 固定為半格 2:3")
+                    } else if cameraManager.activeProfile.isInstantFrame {
+                        cameraManager.showToast("拍立得機型使用專屬相紙比例")
+                    } else if cameraManager.activeProfile.isFisheye {
+                        cameraManager.showToast("FISHEYE 魚眼固定為 1:1 圓形視角")
+                    } else {
+                        cameraManager.aspectRatio = cameraManager.aspectRatio.next
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.black.opacity(0.45))
-                    .clipShape(Capsule())
                 }
 
-                Spacer()
+                accessoryItem(
+                    icon: "calendar",
+                    label: cameraManager.dateStamp.shortBadge,
+                    isActive: cameraManager.dateStamp != .off
+                ) {
+                    cameraManager.dateStamp = cameraManager.dateStamp.next
+                }
 
-                // Roll exposure counter
-                let rollCount = (photoStore.totalFrameCounter % 36)
-                Text(String(format: "EXP %02d/36", rollCount))
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .foregroundColor(Color(hex: 0xFF9F4A))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.black.opacity(0.45))
-                    .clipShape(Capsule())
+                accessoryItem(
+                    icon: "sun.max.fill",
+                    label: "漏光",
+                    isActive: cameraManager.lightLeakEnabled
+                ) {
+                    cameraManager.lightLeakEnabled.toggle()
+                }
+
+                accessoryItem(
+                    icon: "square.on.square",
+                    label: "重曝",
+                    isActive: cameraManager.doubleExposureEnabled && !cameraManager.activeProfile.isHalfFrame
+                ) {
+                    if cameraManager.activeProfile.isHalfFrame {
+                        cameraManager.showToast("半格機模式不支援同時雙重曝光")
+                    } else {
+                        cameraManager.doubleExposureEnabled.toggle()
+                        if cameraManager.doubleExposureEnabled {
+                            cameraManager.showToast("雙重曝光已開啟：拍兩張自動疊影")
+                        }
+                    }
+                }
+
+                accessoryItem(
+                    icon: "timer",
+                    label: cameraManager.timerMode.label,
+                    isActive: cameraManager.timerMode != .off
+                ) {
+                    cameraManager.timerMode = cameraManager.timerMode.next
+                }
+
+                accessoryItem(
+                    icon: "grid",
+                    label: "格線",
+                    isActive: cameraManager.showGrid
+                ) {
+                    cameraManager.showGrid.toggle()
+                }
             }
-            .padding(10)
+
+            // Row 2: Clean EV Exposure Bias Slider
+            HStack(spacing: 10) {
+                Text("EV")
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundColor(Color.white.opacity(0.55))
+
+                Slider(
+                    value: Binding(
+                        get: { Double(cameraManager.exposureBias) },
+                        set: { cameraManager.setExposureBias(Float($0)) }
+                    ),
+                    in: -2.0...2.0,
+                    step: 0.1
+                )
+                .tint(cameraManager.activeProfile.accentColor)
+
+                Button {
+                    SoundHapticEngine.shared.playButtonTap()
+                    cameraManager.setExposureBias(0.0)
+                } label: {
+                    Text(String(format: "%+.1f", cameraManager.exposureBias))
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundColor(abs(cameraManager.exposureBias) < 0.05 ? Color.white.opacity(0.55) : cameraManager.activeProfile.accentColor)
+                        .frame(width: 36, alignment: .trailing)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 12)
+        }
+        .padding(.vertical, 12)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(hex: 0x141417))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(Color.white.opacity(0.1), lineWidth: 0.8)
+                )
+        )
+    }
+
+    private var aspectLabel: String {
+        if cameraManager.activeProfile.isFisheye { return "1:1" }
+        switch cameraManager.activeProfile.lutSpec.frameStyle {
+        case .halfFrameDiptych: return "HALF"
+        case .instantPolaroid, .instaxMini: return "INST"
+        case .filmSprocket135: return "35MM"
+        case .none: return cameraManager.aspectRatio.rawValue
+        }
+    }
+
+    private func accessoryItem(
+        icon: String,
+        label: String,
+        isActive: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            SoundHapticEngine.shared.playButtonTap()
+            action()
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 14, weight: .medium))
+                Text(label)
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+            }
+            .foregroundColor(isActive ? cameraManager.activeProfile.accentColor : Color.white.opacity(0.45))
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Single Clean Minimal Bottom Deck
+
+    private var minimalBottomDeck: some View {
+        HStack(alignment: .center) {
+            // 1. Darkroom Gallery Thumbnail
+            Button {
+                SoundHapticEngine.shared.playButtonTap()
+                showDarkroomGallery = true
+            } label: {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color(hex: 0x17171B))
+                    .frame(width: 44, height: 44)
+                    .overlay {
+                        if let thumb = photoStore.latestThumbnail {
+                            Image(uiImage: thumb)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 44, height: 44)
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        } else {
+                            Image(systemName: "film")
+                                .font(.system(size: 16))
+                                .foregroundColor(Color.white.opacity(0.45))
+                        }
+                    }
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(Color.white.opacity(0.2), lineWidth: 0.9)
+                    )
+            }
+            .buttonStyle(.plain)
 
             Spacer()
 
-            // Bottom right live quartz date preview when enabled
-            if let stamp = cameraManager.dateStamp.formattedText() {
-                HStack {
-                    Spacer()
-                    Text(stamp)
-                        .font(.system(size: 13, weight: .bold, design: .monospaced))
-                        .foregroundColor(Color(hex: 0xFF7B33).opacity(0.92))
-                        .shadow(color: Color(hex: 0xFF2E00).opacity(0.85), radius: 5)
-                        .padding(.horizontal, 12)
-                        .padding(.bottom, 10)
-                }
-                .allowsHitTesting(false)
+            // 2. Import Photo Icon
+            Button {
+                SoundHapticEngine.shared.playButtonTap()
+                showPhotoImport = true
+            } label: {
+                Image(systemName: "photo.on.rectangle")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundColor(Color.white.opacity(0.75))
+                    .frame(width: 42, height: 42)
+                    .background(Color(hex: 0x151518))
+                    .clipShape(Circle())
             }
+            .buttonStyle(.plain)
+
+            Spacer()
+
+            // 3. Minimalist Machined Shutter Button
+            ShutterButton(
+                accentColor: cameraManager.activeProfile.accentColor,
+                isBusy: cameraManager.isCapturing || cameraManager.isDeveloping,
+                isCountdownActive: cameraManager.countdownRemaining != nil,
+                pendingStepBadge: pendingShutterBadge
+            ) {
+                cameraManager.triggerShutter()
+            }
+
+            Spacer()
+
+            // 4. Accessories / FX Drawer Toggle
+            Button {
+                SoundHapticEngine.shared.playDialTick()
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                    showAccessoryTray.toggle()
+                }
+            } label: {
+                ZStack(alignment: .topTrailing) {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundColor(showAccessoryTray ? .black : Color.white.opacity(0.8))
+                        .frame(width: 42, height: 42)
+                        .background(showAccessoryTray ? cameraManager.activeProfile.accentColor : Color(hex: 0x151518))
+                        .clipShape(Circle())
+
+                    if hasActiveAccessory && !showAccessoryTray {
+                        Circle()
+                            .fill(cameraManager.activeProfile.accentColor)
+                            .frame(width: 7, height: 7)
+                            .offset(x: -1, y: 1)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+
+            Spacer()
+
+            // 5. Iconic Retro Camera Body Switcher (Opens 20-Camera Collection)
+            Button {
+                SoundHapticEngine.shared.playDialTick()
+                showCameraShelf = true
+            } label: {
+                RetroCameraIllustration(profile: cameraManager.activeProfile, compact: true)
+                    .frame(width: 54, height: 38)
+                    .padding(4)
+            }
+            .buttonStyle(.plain)
         }
     }
+
+    // MARK: - Helpers
 
     private func pendingFramePill(image: UIImage, title: String) -> some View {
         HStack(spacing: 7) {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFill()
-                .frame(width: 24, height: 32)
+                .frame(width: 22, height: 28)
                 .clipShape(RoundedRectangle(cornerRadius: 4))
 
             Text(title)
@@ -410,11 +611,7 @@ struct MainCameraView: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
-        .background(Color.black.opacity(0.72))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .stroke(cameraManager.activeProfile.accentColor.opacity(0.7), lineWidth: 1)
-        )
+        .background(Color.black.opacity(0.7))
         .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 
@@ -432,31 +629,31 @@ struct MainCameraView: View {
                 path.move(to: CGPoint(x: 0, y: 2 * h / 3))
                 path.addLine(to: CGPoint(x: w, y: 2 * h / 3))
             }
-            .stroke(Color.white.opacity(0.18), lineWidth: 0.6)
+            .stroke(Color.white.opacity(0.16), lineWidth: 0.6)
         }
     }
 
     private var permissionDeniedCard: some View {
         VStack(spacing: 14) {
-            Image(systemName: "camera.metering.unknown")
-                .font(.system(size: 40))
+            Image(systemName: "camera")
+                .font(.system(size: 36, weight: .light))
                 .foregroundColor(cameraManager.activeProfile.accentColor)
             Text("需要相機權限才能拍攝")
-                .font(.system(size: 16, weight: .bold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundColor(.white)
-            Text("請前往 iPhone「設定 > LumaRoll」開啟相機權限，或點擊左下角匯入相簿照片套用底片濾鏡。")
+            Text("請前往設定開啟 LumaRoll 相機權限，或點擊左下圖示匯入相簿照片。")
                 .font(.system(size: 12))
-                .foregroundColor(Color.white.opacity(0.62))
+                .foregroundColor(Color.white.opacity(0.55))
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 24)
+                .padding(.horizontal, 28)
 
             Button {
                 if let url = URL(string: UIApplication.openSettingsURLString) {
                     UIApplication.shared.open(url)
                 }
             } label: {
-                Text("前往系統設定")
-                    .font(.system(size: 13, weight: .bold))
+                Text("前往設定")
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(.black)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 9)
@@ -465,222 +662,9 @@ struct MainCameraView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(hex: 0x16161A))
+        .background(Color(hex: 0x131316))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
-
-    // MARK: - Lens Zoom, EV Bias & Flip Strip
-
-    private var lensControlStrip: some View {
-        VStack(spacing: 6) {
-            if showExposureSlider {
-                HStack(spacing: 10) {
-                    Image(systemName: "sun.min")
-                        .font(.system(size: 11))
-                        .foregroundColor(.white.opacity(0.6))
-
-                    Slider(
-                        value: Binding(
-                            get: { Double(cameraManager.exposureBias) },
-                            set: { cameraManager.setExposureBias(Float($0)) }
-                        ),
-                        in: -2.0...2.0,
-                        step: 0.1
-                    )
-                    .tint(cameraManager.activeProfile.accentColor)
-
-                    Text(String(format: "%+.1f EV", cameraManager.exposureBias))
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundColor(cameraManager.activeProfile.accentColor)
-                        .frame(width: 48, alignment: .trailing)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Color(hex: 0x17171C))
-                .clipShape(Capsule())
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
-
-            HStack {
-                // EV Exposure button
-                Button {
-                    SoundHapticEngine.shared.playButtonTap()
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        showExposureSlider.toggle()
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "plusminus.circle")
-                            .font(.system(size: 12, weight: .semibold))
-                        Text(abs(cameraManager.exposureBias) < 0.05 ? "EV" : String(format: "%+.1f", cameraManager.exposureBias))
-                            .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    }
-                    .foregroundColor(showExposureSlider || abs(cameraManager.exposureBias) >= 0.05 ? cameraManager.activeProfile.accentColor : Color.white.opacity(0.68))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Color(hex: 0x17171C))
-                    .clipShape(Capsule())
-                }
-                .buttonStyle(.plain)
-
-                Spacer()
-
-                // Zoom Lens Pills
-                if !cameraManager.isUsingFrontCamera {
-                    HStack(spacing: 4) {
-                        if cameraManager.supportsUltraWide {
-                            zoomButton(label: "0.5×", factor: 0.5)
-                        }
-                        zoomButton(label: "1×", factor: 1.0)
-                        zoomButton(label: "2×", factor: 2.0)
-                    }
-                    .padding(3)
-                    .background(Color(hex: 0x17171C))
-                    .clipShape(Capsule())
-                }
-
-                Spacer()
-
-                // Flip Camera button
-                Button {
-                    cameraManager.toggleCameraPosition()
-                } label: {
-                    Image(systemName: "arrow.triangle.2.circlepath.camera.fill")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.85))
-                        .frame(width: 34, height: 28)
-                        .background(Color(hex: 0x17171C))
-                        .clipShape(Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-
-    private func zoomButton(label: String, factor: CGFloat) -> some View {
-        let isSelected = abs(cameraManager.currentDisplayZoom - factor) < 0.25
-        return Button {
-            cameraManager.setDisplayZoom(factor)
-        } label: {
-            Text(label)
-                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                .foregroundColor(isSelected ? .black : Color.white.opacity(0.7))
-                .frame(width: 38, height: 24)
-                .background(isSelected ? cameraManager.activeProfile.accentColor : Color.clear)
-                .clipShape(Capsule())
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: - Bottom Shutter & Tactile Camera Deck
-
-    private var bottomShutterDeck: some View {
-        HStack(alignment: .center) {
-            // Left: Darkroom Gallery Thumbnail + Import Button
-            HStack(spacing: 10) {
-                Button {
-                    SoundHapticEngine.shared.playButtonTap()
-                    showDarkroomGallery = true
-                } label: {
-                    ZStack(alignment: .topTrailing) {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(Color(hex: 0x1A1A1F))
-                            .frame(width: 50, height: 56)
-                            .overlay {
-                                if let thumb = photoStore.latestThumbnail {
-                                    Image(uiImage: thumb)
-                                        .resizable()
-                                        .scaledToFill()
-                                        .frame(width: 50, height: 56)
-                                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                } else {
-                                    Image(systemName: "film.stack")
-                                        .font(.system(size: 18))
-                                        .foregroundColor(Color.white.opacity(0.45))
-                                }
-                            }
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .stroke(Color.white.opacity(0.22), lineWidth: 1)
-                            )
-
-                        if photoStore.photos.count > 0 {
-                            Text("\(photoStore.photos.count)")
-                                .font(.system(size: 9, weight: .black, design: .monospaced))
-                                .foregroundColor(.black)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 2)
-                                .background(cameraManager.activeProfile.accentColor)
-                                .clipShape(Capsule())
-                                .offset(x: 6, y: -5)
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    SoundHapticEngine.shared.playButtonTap()
-                    showPhotoImport = true
-                } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: "photo.badge.plus")
-                            .font(.system(size: 16, weight: .semibold))
-                        Text("匯入")
-                            .font(.system(size: 9, weight: .bold))
-                    }
-                    .foregroundColor(Color.white.opacity(0.82))
-                    .frame(width: 42, height: 50)
-                    .background(Color(hex: 0x18181D))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .stroke(Color.white.opacity(0.1), lineWidth: 1)
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-                .buttonStyle(.plain)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            // Center: Knurled Mechanical Shutter Button
-            ShutterButton(
-                accentColor: cameraManager.activeProfile.accentColor,
-                isBusy: cameraManager.isCapturing || cameraManager.isDeveloping,
-                isCountdownActive: cameraManager.countdownRemaining != nil,
-                pendingStepBadge: pendingShutterBadge
-            ) {
-                cameraManager.triggerShutter()
-            }
-
-            // Right: Tactile Camera Body Drawer Button (Dazz signature)
-            Button {
-                SoundHapticEngine.shared.playDialTick()
-                showCameraShelf = true
-            } label: {
-                VStack(spacing: 4) {
-                    RetroCameraIllustration(profile: cameraManager.activeProfile, compact: true)
-                        .frame(width: 60, height: 42)
-                    Text(cameraManager.activeProfile.code)
-                        .font(.system(size: 9, weight: .heavy, design: .monospaced))
-                        .foregroundColor(cameraManager.activeProfile.accentColor)
-                        .lineLimit(1)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color(hex: 0x18181D))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(cameraManager.activeProfile.accentColor.opacity(0.45), lineWidth: 1)
-                        )
-                )
-            }
-            .buttonStyle(.plain)
-            .frame(maxWidth: .infinity, alignment: .trailing)
-        }
-    }
-
-    // MARK: - Helpers
 
     private func fitSize(container: CGSize, widthToHeight: CGFloat) -> CGSize {
         guard container.width > 0, container.height > 0, widthToHeight > 0 else {

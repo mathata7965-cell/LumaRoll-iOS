@@ -23,15 +23,32 @@ final class CameraManager: NSObject, ObservableObject {
     @Published var countdownRemaining: Int? = nil
 
     // Camera settings
-    @Published var activeProfile: CameraProfile = CameraProfile.allCameras[0] {
+    @Published var activeProfile: CameraProfile = {
+        if let saved = UserDefaults.standard.string(forKey: "lumaroll_last_camera") {
+            return CameraProfile.profile(for: saved)
+        }
+        return CameraProfile.allCameras[0]
+    }() {
         didSet {
-            if activeProfile.recipe.defaultLightLeak {
-                lightLeakEnabled = true
-            }
-            if !activeProfile.recipe.isHalfFrame {
+            UserDefaults.standard.set(activeProfile.id, forKey: "lumaroll_last_camera")
+            lightLeakEnabled = activeProfile.lutSpec.defaultLightLeak
+            if !activeProfile.isHalfFrame {
                 pendingHalfFrameFirst = nil
             }
+            if activeProfile.isHalfFrame {
+                doubleExposureEnabled = false
+            }
             syncRenderSnapshot()
+        }
+    }
+    @Published var favoriteCameraIds: Set<String> = {
+        if let arr = UserDefaults.standard.stringArray(forKey: "lumaroll_favorite_cameras") {
+            return Set(arr)
+        }
+        return ["cpm35", "classic_u", "gr_f", "fxn_r", "ccd_r"]
+    }() {
+        didSet {
+            UserDefaults.standard.set(Array(favoriteCameraIds), forKey: "lumaroll_favorite_cameras")
         }
     }
     @Published var aspectRatio: AspectRatioMode = .fourThree
@@ -48,7 +65,7 @@ final class CameraManager: NSObject, ObservableObject {
             }
         }
     }
-    @Published var showGrid: Bool = true
+    @Published var showGrid: Bool = false
     @Published var grainMultiplier: CGFloat = 1.0 {
         didSet { syncRenderSnapshot() }
     }
@@ -291,6 +308,15 @@ final class CameraManager: NSObject, ObservableObject {
         let nextPosition: AVCaptureDevice.Position = (currentPosition == .back) ? .front : .back
         sessionQueue.async { [weak self] in
             self?.configureSession(position: nextPosition)
+        }
+    }
+
+    func toggleFavorite(cameraId: String) {
+        SoundHapticEngine.shared.playButtonTap()
+        if favoriteCameraIds.contains(cameraId) {
+            favoriteCameraIds.remove(cameraId)
+        } else {
+            favoriteCameraIds.insert(cameraId)
         }
     }
 
@@ -539,7 +565,7 @@ extension CameraManager: AVCapturePhotoCaptureDelegate {
         let grain = grainMultiplier
 
         // Mode 1: Half-Frame 35mm (needs 2 consecutive shots)
-        if profile.recipe.isHalfFrame {
+        if profile.isHalfFrame {
             if let firstHalf = pendingHalfFrameFirst {
                 pendingHalfFrameFirst = nil
                 isCapturing = false
@@ -596,11 +622,13 @@ extension CameraManager: AVCapturePhotoCaptureDelegate {
                     grainMultiplier: grain
                 )
                 Task { @MainActor in
+                    let frameNo = self.photoStore?.nextFrameNumber() ?? 1
                     let developed = await Task.detached(priority: .userInitiated) {
                         FilmColorEngine.shared.developDoubleExposure(
                             first: firstShot,
                             second: rawImage,
-                            options: options
+                            options: options,
+                            frameNumber: frameNo
                         )
                     }.value
                     _ = self.photoStore?.saveCapturedPhoto(
@@ -609,7 +637,8 @@ extension CameraManager: AVCapturePhotoCaptureDelegate {
                         options: options,
                         isDoubleExposure: true,
                         isHalfFrame: false,
-                        isImported: false
+                        isImported: false,
+                        frameNumber: frameNo
                     )
                     self.isDeveloping = false
                     SoundHapticEngine.shared.playSuccess()
@@ -635,8 +664,9 @@ extension CameraManager: AVCapturePhotoCaptureDelegate {
         )
 
         Task { @MainActor in
+            let frameNo = self.photoStore?.nextFrameNumber() ?? 1
             let developed = await Task.detached(priority: .userInitiated) {
-                FilmColorEngine.shared.developPhoto(rawImage, options: options)
+                FilmColorEngine.shared.developPhoto(rawImage, options: options, frameNumber: frameNo)
             }.value
             _ = self.photoStore?.saveCapturedPhoto(
                 developedImage: developed,
@@ -644,7 +674,8 @@ extension CameraManager: AVCapturePhotoCaptureDelegate {
                 options: options,
                 isDoubleExposure: false,
                 isHalfFrame: false,
-                isImported: false
+                isImported: false,
+                frameNumber: frameNo
             )
             self.isDeveloping = false
             SoundHapticEngine.shared.playSuccess()

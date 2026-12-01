@@ -21,30 +21,28 @@ struct PhotoImportSheet: View {
     init(photoStore: PhotoStore, initialProfile: CameraProfile) {
         self.photoStore = photoStore
         self.initialProfile = initialProfile
-        let defaultProfile = initialProfile.recipe.isHalfFrame ? CameraProfile.allCameras[0] : initialProfile
+        let defaultProfile = initialProfile.isHalfFrame ? CameraProfile.allCameras[0] : initialProfile
         _selectedProfile = State(initialValue: defaultProfile)
     }
 
     private var singleShotProfiles: [CameraProfile] {
-        CameraProfile.allCameras.filter { !$0.recipe.isHalfFrame }
+        CameraProfile.allCameras.filter { !$0.isHalfFrame }
     }
 
     var body: some View {
         NavigationStack {
             ZStack {
-                Color(hex: 0x0C0C0E).ignoresSafeArea()
+                Color(hex: 0x0A0A0C).ignoresSafeArea()
 
                 VStack(spacing: 14) {
-                    // Main Photo Preview Stage
                     previewStage
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .padding(.horizontal, 16)
                         .padding(.top, 8)
 
                     if sourceImage != nil {
-                        // Quick Film Parameter Controls
                         HStack(spacing: 10) {
-                            if !selectedProfile.recipe.isInstantFrame {
+                            if !selectedProfile.locksAspectRatio {
                                 controlChip(
                                     title: aspectRatio.rawValue,
                                     icon: "aspectratio",
@@ -56,7 +54,7 @@ struct PhotoImportSheet: View {
                             }
 
                             controlChip(
-                                title: "日期 \(dateStamp.shortBadge)",
+                                title: dateStamp.shortBadge,
                                 icon: "calendar",
                                 isActive: dateStamp != .off
                             ) {
@@ -79,35 +77,30 @@ struct PhotoImportSheet: View {
                             Spacer()
 
                             PhotosPicker(selection: $pickerItem, matching: .images) {
-                                Label("換照片", systemImage: "photo")
+                                Text("換照片")
                                     .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(.white)
-                                    .padding(.horizontal, 10)
+                                    .foregroundColor(.white.opacity(0.85))
+                                    .padding(.horizontal, 11)
                                     .padding(.vertical, 7)
-                                    .background(Color.white.opacity(0.12))
+                                    .background(Color.white.opacity(0.1))
                                     .clipShape(Capsule())
                             }
                         }
                         .padding(.horizontal, 16)
 
-                        // Camera Film Strip Switcher
                         FilmDialBar(activeProfile: $selectedProfile, cameras: singleShotProfiles)
                             .onChange(of: selectedProfile.id) { _ in
                                 regeneratePreview()
                             }
 
-                        // Develop & Save Action Button
                         Button {
                             developAndSave()
                         } label: {
                             HStack(spacing: 8) {
                                 if isSaving {
-                                    ProgressView()
-                                        .tint(.black)
-                                } else {
-                                    Image(systemName: "wand.and.stars")
+                                    ProgressView().tint(.black)
                                 }
-                                Text(isSaving ? "暗房沖印中..." : "套用 \(selectedProfile.code) 並儲存")
+                                Text(isSaving ? "沖印中..." : "套用 \(selectedProfile.code) 並儲存")
                                     .font(.system(size: 15, weight: .bold))
                             }
                             .foregroundColor(.black)
@@ -130,23 +123,22 @@ struct PhotoImportSheet: View {
                             .foregroundColor(.white)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 10)
-                            .background(Color.black.opacity(0.85))
-                            .overlay(Capsule().stroke(selectedProfile.accentColor.opacity(0.7), lineWidth: 1))
+                            .background(Color.black.opacity(0.88))
                             .clipShape(Capsule())
                             .padding(.bottom, 96)
                     }
                     .transition(.opacity)
                 }
             }
-            .navigationTitle("相簿照片沖印")
+            .navigationTitle("相簿匯入沖印")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarColorScheme(.dark, for: .navigationBar)
-            .toolbarBackground(Color(hex: 0x0C0C0E), for: .navigationBar)
+            .toolbarBackground(Color(hex: 0x0A0A0C), for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("關閉") { dismiss() }
-                        .foregroundColor(.white.opacity(0.8))
+                        .foregroundColor(.white.opacity(0.75))
                 }
             }
             .onChange(of: pickerItem) { newItem in
@@ -164,53 +156,45 @@ struct PhotoImportSheet: View {
                     .resizable()
                     .scaledToFit()
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .shadow(color: .black.opacity(0.55), radius: 14, y: 6)
 
                 if isRendering {
                     ProgressView()
                         .padding(14)
-                        .background(Color.black.opacity(0.65))
+                        .background(Color.black.opacity(0.6))
                         .clipShape(Circle())
                 }
             }
         } else {
             VStack(spacing: 18) {
-                Image(systemName: "photo.stack")
-                    .font(.system(size: 46, weight: .light))
+                Image(systemName: "photo.on.rectangle.angled")
+                    .font(.system(size: 42, weight: .light))
                     .foregroundColor(selectedProfile.accentColor)
 
                 VStack(spacing: 6) {
-                    Text("從相簿匯入照片套用底片濾鏡")
-                        .font(.system(size: 17, weight: .bold))
+                    Text("從相簿挑選照片套用 19 款底片")
+                        .font(.system(size: 16, weight: .bold))
                         .foregroundColor(.white)
-                    Text("支援即時預覽所有復古機型、拍立得相框、漏光與日期戳印")
-                        .font(.system(size: 13))
-                        .foregroundColor(Color.white.opacity(0.55))
+                    Text("支援 3D LUT 底片調色、魚眼、拍立得相框與 35mm 齒孔邊框")
+                        .font(.system(size: 12.5))
+                        .foregroundColor(Color.white.opacity(0.5))
                         .multilineTextAlignment(.center)
                 }
                 .padding(.horizontal, 24)
 
                 PhotosPicker(selection: $pickerItem, matching: .images) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "plus.circle.fill")
-                        Text("選擇 iPhone 相簿照片")
-                            .font(.system(size: 15, weight: .bold))
-                    }
-                    .foregroundColor(.black)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 13)
-                    .background(selectedProfile.accentColor)
-                    .clipShape(Capsule())
+                    Text("選擇照片")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(.black)
+                        .padding(.horizontal, 26)
+                        .padding(.vertical, 12)
+                        .background(selectedProfile.accentColor)
+                        .clipShape(Capsule())
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Color(hex: 0x16161A))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke(Color.white.opacity(0.08), lineWidth: 1)
-                    )
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color(hex: 0x141418))
             )
         }
     }
@@ -247,9 +231,7 @@ struct PhotoImportSheet: View {
                     self.regeneratePreview()
                 }
             } else {
-                await MainActor.run {
-                    self.isRendering = false
-                }
+                await MainActor.run { self.isRendering = false }
             }
         }
     }
@@ -269,7 +251,7 @@ struct PhotoImportSheet: View {
 
         Task {
             let rendered = await Task.detached(priority: .userInitiated) {
-                FilmColorEngine.shared.developPhoto(previewSource, options: options)
+                FilmColorEngine.shared.developPhoto(previewSource, options: options, frameNumber: 12)
             }.value
             await MainActor.run {
                 self.previewImage = rendered
@@ -291,8 +273,9 @@ struct PhotoImportSheet: View {
         )
 
         Task {
+            let frameNo = await MainActor.run { photoStore.nextFrameNumber() }
             let fullDeveloped = await Task.detached(priority: .userInitiated) {
-                FilmColorEngine.shared.developPhoto(source, options: options)
+                FilmColorEngine.shared.developPhoto(source, options: options, frameNumber: frameNo)
             }.value
 
             await MainActor.run {
@@ -302,14 +285,15 @@ struct PhotoImportSheet: View {
                     options: options,
                     isDoubleExposure: false,
                     isHalfFrame: false,
-                    isImported: true
+                    isImported: true,
+                    frameNumber: frameNo
                 )
                 self.isSaving = false
                 SoundHapticEngine.shared.playSuccess()
                 withAnimation {
                     self.savedBanner = "已沖印並存入底片相簿"
                 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
                     dismiss()
                 }
             }

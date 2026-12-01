@@ -190,7 +190,7 @@ private struct DarkroomPhotoInspector: View {
     }
 
     private var singleShotCameras: [CameraProfile] {
-        CameraProfile.allCameras.filter { !$0.recipe.isHalfFrame }
+        CameraProfile.allCameras.filter { !$0.isHalfFrame }
     }
 
     var body: some View {
