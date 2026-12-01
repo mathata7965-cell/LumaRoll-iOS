@@ -1,0 +1,68 @@
+name: Build LumaRoll Sideload IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  build-ipa:
+    name: Compile LumaRoll iOS App & Package Sideload IPA
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify Xcode & Generate Project via XcodeGen
+        run: |
+          xcodebuild -version
+          python3 scripts/generate_app_icon.py
+          ls -lh LumaRoll/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen generate
+
+      - name: Build Release iOS App (Ad-Hoc Sideload Ready)
+        run: |
+          set -o pipefail
+          xcodebuild clean build \
+            -project LumaRoll.xcodeproj \
+            -target LumaRoll \
+            -configuration Release \
+            -sdk iphoneos \
+            SYMROOT="$PWD/build" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=YES 2>&1 | tee xcodebuild.log
+
+      - name: Upload Xcode Build Log on Failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: xcodebuild.log
+          retention-days: 7
+
+      - name: Ad-Hoc Sign & Package IPA
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/Release-iphoneos/LumaRoll.app build/ipa/Payload/
+          codesign --force --deep --sign - build/ipa/Payload/LumaRoll.app
+          codesign --verify --deep --strict build/ipa/Payload/LumaRoll.app || true
+          (cd build/ipa && zip -r ../../LumaRoll.ipa Payload)
+          ls -lh LumaRoll.ipa
+
+      - name: Upload LumaRoll IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LumaRoll-ipa
+          path: LumaRoll.ipa
+          retention-days: 30

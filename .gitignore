@@ -1,0 +1,6 @@
+.DS_Store
+build/
+LumaRoll.xcodeproj/
+*.ipa
+xcodebuild.log
+.github_token.local
