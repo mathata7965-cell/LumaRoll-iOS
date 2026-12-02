@@ -18,6 +18,14 @@ enum FilmFrameStyle: String, Codable, Hashable {
     case instaxMini        // MINI 90 compact vertical glossy Instax card
     case filmSprocket135   // 135 NEGA 35mm sprocket holes + amber edge rebate
     case halfFrameDiptych  // HALF 35 2-shot vertical half-frame strip
+    case cinemaAnamorphic  // KINO 239 2.39:1 cinema widescreen letterbox
+    case slideMount        // SLIDE 64 35mm cardboard transparency slide mount
+}
+
+enum ShutterSoundStyle: String, Codable, Hashable {
+    case mechanical35mm
+    case instantEject
+    case ccdDigital
 }
 
 enum CameraBodyStyle: String, Codable, Hashable {
@@ -110,7 +118,17 @@ struct CameraProfile: Identifiable, Hashable, Codable {
     }
     var isFisheye: Bool { lutSpec.isFisheye }
     var locksAspectRatio: Bool {
-        isHalfFrame || isInstantFrame || isFisheye
+        isHalfFrame || isInstantFrame || isFisheye || lutSpec.frameStyle == .cinemaAnamorphic
+    }
+    var shutterSoundStyle: ShutterSoundStyle {
+        switch bodyStyle {
+        case .instantBox, .instaxMiniBody:
+            return .instantEject
+        case .y2kMetallicCCD:
+            return .ccdDigital
+        default:
+            return .mechanical35mm
+        }
     }
 
     static let allCameras: [CameraProfile] = [
@@ -139,8 +157,8 @@ struct CameraProfile: Identifiable, Hashable, Codable {
                 cyans: HSLBandAdjustment(hueShift: -8, satScale: 0.92, lumShift: 0.0),
                 blues: HSLBandAdjustment(hueShift: -10, satScale: 0.90, lumShift: -0.03),
                 magentas: HSLBandAdjustment(hueShift: -4, satScale: 0.92, lumShift: 0.0),
-                grainAmount: 0.16, grainSize: 0.65, vignetteIntensity: 0.78, vignetteRadius: 1.38,
-                halationAmount: 0.24, bloomAmount: 0.14, chromaticAberration: 0.15,
+                grainAmount: 0.17, grainSize: 0.65, vignetteIntensity: 0.84, vignetteRadius: 1.36,
+                halationAmount: 0.30, bloomAmount: 0.18, chromaticAberration: 0.18,
                 isFisheye: false, isMonochrome: false, monoRedWeight: 0.3, monoGreenWeight: 0.59, monoBlueWeight: 0.11,
                 frameStyle: .none, defaultLightLeak: false
             )
@@ -190,17 +208,17 @@ struct CameraProfile: Identifiable, Hashable, Codable {
             swatchHexes: [0x1A2528, 0x8F4D3F, 0xD7C8B8],
             lutSpec: FilmColorLUTSpec(
                 exposureEV: 0.0, warmth: 0.01, tint: -0.02,
-                contrast: 1.24, saturation: 0.92, blackLift: 0.036, highlightRoll: 0.28, midtoneGamma: 0.98,
-                shadowR: -0.016, shadowG: 0.020, shadowB: 0.028,
-                highlightR: 0.038, highlightG: 0.016, highlightB: -0.022,
+                contrast: 1.26, saturation: 0.92, blackLift: 0.036, highlightRoll: 0.28, midtoneGamma: 0.98,
+                shadowR: -0.018, shadowG: 0.022, shadowB: 0.030,
+                highlightR: 0.040, highlightG: 0.016, highlightB: -0.024,
                 reds: HSLBandAdjustment(hueShift: -8, satScale: 1.16, lumShift: -0.03),
                 yellows: HSLBandAdjustment(hueShift: -12, satScale: 0.86, lumShift: 0.0),
                 greens: HSLBandAdjustment(hueShift: -18, satScale: 0.64, lumShift: -0.05),
                 cyans: HSLBandAdjustment(hueShift: -10, satScale: 0.82, lumShift: -0.03),
                 blues: HSLBandAdjustment(hueShift: -16, satScale: 0.78, lumShift: -0.06),
                 magentas: HSLBandAdjustment(hueShift: -8, satScale: 0.88, lumShift: -0.02),
-                grainAmount: 0.17, grainSize: 0.68, vignetteIntensity: 0.95, vignetteRadius: 1.32,
-                halationAmount: 0.14, bloomAmount: 0.10, chromaticAberration: 0.12,
+                grainAmount: 0.18, grainSize: 0.68, vignetteIntensity: 1.00, vignetteRadius: 1.30,
+                halationAmount: 0.18, bloomAmount: 0.12, chromaticAberration: 0.14,
                 isFisheye: false, isMonochrome: false, monoRedWeight: 0.3, monoGreenWeight: 0.59, monoBlueWeight: 0.11,
                 frameStyle: .none, defaultLightLeak: false
             )
@@ -295,6 +313,66 @@ struct CameraProfile: Identifiable, Hashable, Codable {
                 frameStyle: .none, defaultLightLeak: false
             )
         ),
+        CameraProfile(
+            id: "fqs_r",
+            code: "FQS R",
+            name: "Fuji QuickSnap",
+            subtitle: "富士一次性經典傻瓜機",
+            category: .negative,
+            filmFormat: "35mm QuickSnap",
+            eraTag: "1997",
+            isoLabel: "ISO 400",
+            description: "還原富士拋棄式底片機的清新青綠暗部與亮麗草綠，室內搭閃光燈或陰天街拍自帶濃厚 90 年代底片味。",
+            bodyStyle: .retroPlastic,
+            accentHex: 0x2EC46B,
+            swatchHexes: [0x142A20, 0x35B874, 0xF2EAD3],
+            lutSpec: FilmColorLUTSpec(
+                exposureEV: 0.05, warmth: -0.03, tint: -0.045,
+                contrast: 1.16, saturation: 1.08, blackLift: 0.044, highlightRoll: 0.22, midtoneGamma: 1.03,
+                shadowR: -0.018, shadowG: 0.038, shadowB: 0.022,
+                highlightR: 0.024, highlightG: 0.022, highlightB: -0.012,
+                reds: HSLBandAdjustment(hueShift: 4, satScale: 1.08, lumShift: 0.01),
+                yellows: HSLBandAdjustment(hueShift: 4, satScale: 1.04, lumShift: 0.02),
+                greens: HSLBandAdjustment(hueShift: 10, satScale: 1.10, lumShift: 0.02),
+                cyans: HSLBandAdjustment(hueShift: 6, satScale: 1.12, lumShift: 0.01),
+                blues: HSLBandAdjustment(hueShift: -8, satScale: 0.96, lumShift: -0.02),
+                magentas: HSLBandAdjustment(hueShift: 2, satScale: 0.92, lumShift: 0.0),
+                grainAmount: 0.21, grainSize: 0.74, vignetteIntensity: 0.96, vignetteRadius: 1.28,
+                halationAmount: 0.18, bloomAmount: 0.16, chromaticAberration: 0.26,
+                isFisheye: false, isMonochrome: false, monoRedWeight: 0.3, monoGreenWeight: 0.59, monoBlueWeight: 0.11,
+                frameStyle: .none, defaultLightLeak: false
+            )
+        ),
+        CameraProfile(
+            id: "dqs",
+            code: "DQS",
+            name: "DQS Sunset",
+            subtitle: "黃金暖棕復古傻瓜",
+            category: .negative,
+            filmFormat: "35mm Warm",
+            eraTag: "1992",
+            isoLabel: "ISO 400",
+            description: "濃厚暖金琥珀色調搭配爽朗深陰影，比 CPM35 更奔放的日落橘紅渲染，最適合黃昏海邊、夜市與暖光咖啡廳。",
+            bodyStyle: .classicCompact,
+            accentHex: 0xFF6B35,
+            swatchHexes: [0x2B1914, 0xE86A38, 0xFFE0A3],
+            lutSpec: FilmColorLUTSpec(
+                exposureEV: 0.04, warmth: 0.16, tint: 0.025,
+                contrast: 1.18, saturation: 1.16, blackLift: 0.034, highlightRoll: 0.20, midtoneGamma: 1.02,
+                shadowR: 0.032, shadowG: 0.012, shadowB: -0.020,
+                highlightR: 0.062, highlightG: 0.030, highlightB: -0.040,
+                reds: HSLBandAdjustment(hueShift: 6, satScale: 1.16, lumShift: 0.02),
+                yellows: HSLBandAdjustment(hueShift: -10, satScale: 1.22, lumShift: 0.02),
+                greens: HSLBandAdjustment(hueShift: -18, satScale: 0.76, lumShift: -0.02),
+                cyans: HSLBandAdjustment(hueShift: -10, satScale: 0.86, lumShift: -0.02),
+                blues: HSLBandAdjustment(hueShift: -12, satScale: 0.88, lumShift: -0.04),
+                magentas: HSLBandAdjustment(hueShift: -4, satScale: 0.96, lumShift: 0.0),
+                grainAmount: 0.18, grainSize: 0.70, vignetteIntensity: 1.02, vignetteRadius: 1.26,
+                halationAmount: 0.34, bloomAmount: 0.18, chromaticAberration: 0.20,
+                isFisheye: false, isMonochrome: false, monoRedWeight: 0.3, monoGreenWeight: 0.59, monoBlueWeight: 0.11,
+                frameStyle: .none, defaultLightLeak: false
+            )
+        ),
 
         // MARK: - 2. CCD 數位 (4)
         CameraProfile(
@@ -321,8 +399,8 @@ struct CameraProfile: Identifiable, Hashable, Codable {
                 cyans: HSLBandAdjustment(hueShift: 6, satScale: 1.18, lumShift: 0.02),
                 blues: HSLBandAdjustment(hueShift: -4, satScale: 1.16, lumShift: 0.01),
                 magentas: HSLBandAdjustment(hueShift: -4, satScale: 1.10, lumShift: 0.02),
-                grainAmount: 0.11, grainSize: 0.50, vignetteIntensity: 0.52, vignetteRadius: 1.50,
-                halationAmount: 0.06, bloomAmount: 0.30, chromaticAberration: 0.22,
+                grainAmount: 0.12, grainSize: 0.50, vignetteIntensity: 0.58, vignetteRadius: 1.46,
+                halationAmount: 0.10, bloomAmount: 0.38, chromaticAberration: 0.26,
                 isFisheye: false, isMonochrome: false, monoRedWeight: 0.3, monoGreenWeight: 0.59, monoBlueWeight: 0.11,
                 frameStyle: .none, defaultLightLeak: false
             )
@@ -351,8 +429,8 @@ struct CameraProfile: Identifiable, Hashable, Codable {
                 cyans: HSLBandAdjustment(hueShift: 4, satScale: 1.12, lumShift: 0.03),
                 blues: HSLBandAdjustment(hueShift: -6, satScale: 1.04, lumShift: 0.03),
                 magentas: HSLBandAdjustment(hueShift: 4, satScale: 1.12, lumShift: 0.03),
-                grainAmount: 0.08, grainSize: 0.45, vignetteIntensity: 0.36, vignetteRadius: 1.60,
-                halationAmount: 0.08, bloomAmount: 0.36, chromaticAberration: 0.14,
+                grainAmount: 0.09, grainSize: 0.45, vignetteIntensity: 0.40, vignetteRadius: 1.56,
+                halationAmount: 0.10, bloomAmount: 0.44, chromaticAberration: 0.16,
                 isFisheye: false, isMonochrome: false, monoRedWeight: 0.3, monoGreenWeight: 0.59, monoBlueWeight: 0.11,
                 frameStyle: .none, defaultLightLeak: false
             )
@@ -443,8 +521,8 @@ struct CameraProfile: Identifiable, Hashable, Codable {
                 cyans: HSLBandAdjustment(hueShift: 6, satScale: 1.20, lumShift: 0.0),
                 blues: HSLBandAdjustment(hueShift: -8, satScale: 1.15, lumShift: -0.02),
                 magentas: HSLBandAdjustment(hueShift: -6, satScale: 1.14, lumShift: 0.0),
-                grainAmount: 0.19, grainSize: 0.72, vignetteIntensity: 1.15, vignetteRadius: 1.25,
-                halationAmount: 0.76, bloomAmount: 0.24, chromaticAberration: 0.16,
+                grainAmount: 0.20, grainSize: 0.72, vignetteIntensity: 1.18, vignetteRadius: 1.24,
+                halationAmount: 0.88, bloomAmount: 0.28, chromaticAberration: 0.18,
                 isFisheye: false, isMonochrome: false, monoRedWeight: 0.3, monoGreenWeight: 0.59, monoBlueWeight: 0.11,
                 frameStyle: .none, defaultLightLeak: false
             )
@@ -473,8 +551,8 @@ struct CameraProfile: Identifiable, Hashable, Codable {
                 cyans: HSLBandAdjustment(hueShift: 4, satScale: 1.12, lumShift: -0.02),
                 blues: HSLBandAdjustment(hueShift: -16, satScale: 0.96, lumShift: -0.04),
                 magentas: HSLBandAdjustment(hueShift: -6, satScale: 0.85, lumShift: 0.0),
-                grainAmount: 0.25, grainSize: 0.92, vignetteIntensity: 1.05, vignetteRadius: 1.28,
-                halationAmount: 0.42, bloomAmount: 0.26, chromaticAberration: 0.20,
+                grainAmount: 0.26, grainSize: 0.92, vignetteIntensity: 1.08, vignetteRadius: 1.28,
+                halationAmount: 0.48, bloomAmount: 0.30, chromaticAberration: 0.22,
                 isFisheye: false, isMonochrome: false, monoRedWeight: 0.3, monoGreenWeight: 0.59, monoBlueWeight: 0.11,
                 frameStyle: .none, defaultLightLeak: false
             )
@@ -507,6 +585,36 @@ struct CameraProfile: Identifiable, Hashable, Codable {
                 halationAmount: 0.12, bloomAmount: 0.10, chromaticAberration: 0.05,
                 isFisheye: false, isMonochrome: false, monoRedWeight: 0.3, monoGreenWeight: 0.59, monoBlueWeight: 0.11,
                 frameStyle: .none, defaultLightLeak: false
+            )
+        ),
+        CameraProfile(
+            id: "kino_239",
+            code: "KINO 239",
+            name: "Kino 2.39 Scope",
+            subtitle: "2.39:1 變形寬銀幕電影",
+            category: .cinema,
+            filmFormat: "250D Anamorphic",
+            eraTag: "SCOPE",
+            isoLabel: "250D",
+            description: "好萊塢 250D 日光電影膠捲搭配 2.39:1 變形寬銀幕遮幅！青藍天空與暖金膚色交織、細膩戲院高光暈染與銀幕邊號。",
+            bodyStyle: .cinemaSLR,
+            accentHex: 0xF2B705,
+            swatchHexes: [0x111E24, 0xD99B26, 0xF5E3B8],
+            lutSpec: FilmColorLUTSpec(
+                exposureEV: 0.02, warmth: 0.015, tint: -0.025,
+                contrast: 1.20, saturation: 1.04, blackLift: 0.040, highlightRoll: 0.28, midtoneGamma: 1.00,
+                shadowR: -0.024, shadowG: 0.022, shadowB: 0.036,
+                highlightR: 0.052, highlightG: 0.028, highlightB: -0.026,
+                reds: HSLBandAdjustment(hueShift: 4, satScale: 1.12, lumShift: 0.0),
+                yellows: HSLBandAdjustment(hueShift: -8, satScale: 1.14, lumShift: 0.01),
+                greens: HSLBandAdjustment(hueShift: -12, satScale: 0.74, lumShift: -0.03),
+                cyans: HSLBandAdjustment(hueShift: 6, satScale: 1.16, lumShift: 0.0),
+                blues: HSLBandAdjustment(hueShift: -12, satScale: 1.04, lumShift: -0.03),
+                magentas: HSLBandAdjustment(hueShift: -4, satScale: 0.90, lumShift: 0.0),
+                grainAmount: 0.17, grainSize: 0.68, vignetteIntensity: 1.05, vignetteRadius: 1.28,
+                halationAmount: 0.58, bloomAmount: 0.24, chromaticAberration: 0.20,
+                isFisheye: false, isMonochrome: false, monoRedWeight: 0.3, monoGreenWeight: 0.59, monoBlueWeight: 0.11,
+                frameStyle: .cinemaAnamorphic, defaultLightLeak: false
             )
         ),
 
@@ -659,6 +767,36 @@ struct CameraProfile: Identifiable, Hashable, Codable {
                 halationAmount: 0.22, bloomAmount: 0.14, chromaticAberration: 0.16,
                 isFisheye: false, isMonochrome: false, monoRedWeight: 0.3, monoGreenWeight: 0.59, monoBlueWeight: 0.11,
                 frameStyle: .filmSprocket135, defaultLightLeak: false
+            )
+        ),
+        CameraProfile(
+            id: "slide_64",
+            code: "SLIDE 64",
+            name: "Kodachrome 64",
+            subtitle: "經典柯達克羅姆幻燈片",
+            category: .special,
+            filmFormat: "35mm Slide",
+            eraTag: "K64",
+            isoLabel: "ISO 64",
+            description: "傳奇正片幻燈膠捲！飽和深邃的紅與金黃、極低顆粒銳利度與厚實暗部，並自動裝裱復古 35mm 紙卡幻燈片框。",
+            bodyStyle: .portraitSLR,
+            accentHex: 0xE63946,
+            swatchHexes: [0x171416, 0xD93842, 0xF5D27A],
+            lutSpec: FilmColorLUTSpec(
+                exposureEV: 0.02, warmth: 0.06, tint: 0.01,
+                contrast: 1.24, saturation: 1.22, blackLift: 0.016, highlightRoll: 0.16, midtoneGamma: 1.00,
+                shadowR: 0.008, shadowG: 0.004, shadowB: -0.006,
+                highlightR: 0.038, highlightG: 0.020, highlightB: -0.018,
+                reds: HSLBandAdjustment(hueShift: -2, satScale: 1.26, lumShift: 0.0),
+                yellows: HSLBandAdjustment(hueShift: -6, satScale: 1.18, lumShift: 0.02),
+                greens: HSLBandAdjustment(hueShift: -10, satScale: 0.94, lumShift: -0.02),
+                cyans: HSLBandAdjustment(hueShift: -6, satScale: 1.06, lumShift: -0.02),
+                blues: HSLBandAdjustment(hueShift: -8, satScale: 1.16, lumShift: -0.04),
+                magentas: HSLBandAdjustment(hueShift: 0, satScale: 1.04, lumShift: 0.0),
+                grainAmount: 0.08, grainSize: 0.45, vignetteIntensity: 0.72, vignetteRadius: 1.38,
+                halationAmount: 0.14, bloomAmount: 0.10, chromaticAberration: 0.06,
+                isFisheye: false, isMonochrome: false, monoRedWeight: 0.3, monoGreenWeight: 0.59, monoBlueWeight: 0.11,
+                frameStyle: .slideMount, defaultLightLeak: false
             )
         ),
 

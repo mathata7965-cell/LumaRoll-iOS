@@ -133,11 +133,18 @@ final class FilmLUTGenerator {
             }
         }
 
-        // Creamy highlight shoulder roll-off above 0.70 (prevents harsh digital white clipping)
-        if spec.highlightRoll > 0.001 && v > 0.68 {
-            let t = (v - 0.68) / 0.32
-            let compressed = t - spec.highlightRoll * 0.45 * t * t
-            v = 0.68 + compressed * 0.32
+        // Authentic analog shadow toe compression (smooth roll into matte floor without harsh clipping)
+        if v < 0.24 {
+            let t = v / 0.24
+            let toe = t * t * (0.65 + 0.35 * t)
+            v = v * 0.72 + (toe * 0.24) * 0.28
+        }
+
+        // Creamy highlight shoulder roll-off above 0.66 (prevents harsh digital white clipping)
+        if spec.highlightRoll > 0.001 && v > 0.66 {
+            let t = (v - 0.66) / 0.34
+            let compressed = t - spec.highlightRoll * 0.48 * t * t
+            v = 0.66 + compressed * 0.34
         }
 
         // Analog matte black floor lift (smooth fade in deep shadows)

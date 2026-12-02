@@ -31,7 +31,7 @@ final class CameraManager: NSObject, ObservableObject {
     }() {
         didSet {
             UserDefaults.standard.set(activeProfile.id, forKey: "lumaroll_last_camera")
-            lightLeakEnabled = activeProfile.lutSpec.defaultLightLeak
+            lightLeakStyle = activeProfile.lutSpec.defaultLightLeak ? .random : .off
             if !activeProfile.isHalfFrame {
                 pendingHalfFrameFirst = nil
             }
@@ -41,23 +41,58 @@ final class CameraManager: NSObject, ObservableObject {
             syncRenderSnapshot()
         }
     }
+
     @Published var favoriteCameraIds: Set<String> = {
         if let arr = UserDefaults.standard.stringArray(forKey: "lumaroll_favorite_cameras") {
             return Set(arr)
         }
-        return ["cpm35", "classic_u", "gr_f", "fxn_r", "ccd_r"]
+        return ["cpm35", "classic_u", "gr_f", "fxn_r", "ccd_r", "fqs_r"]
     }() {
         didSet {
             UserDefaults.standard.set(Array(favoriteCameraIds), forKey: "lumaroll_favorite_cameras")
         }
     }
+
     @Published var aspectRatio: AspectRatioMode = .fourThree
     @Published var dateStamp: DateStampMode = .todayShort
     @Published var flashPreference: FlashPreference = .off
     @Published var timerMode: TimerMode = .off
+
+    @Published var lightLeakStyle: LightLeakStyle = .off {
+        didSet {
+            let nextEnabled = (lightLeakStyle != .off)
+            if lightLeakEnabled != nextEnabled {
+                lightLeakEnabled = nextEnabled
+            }
+            syncRenderSnapshot()
+        }
+    }
+
     @Published var lightLeakEnabled: Bool = false {
+        didSet {
+            if lightLeakEnabled && lightLeakStyle == .off {
+                lightLeakStyle = .random
+            } else if !lightLeakEnabled && lightLeakStyle != .off {
+                lightLeakStyle = .off
+            }
+            syncRenderSnapshot()
+        }
+    }
+
+    @Published var lensAccessory: LensAccessory = .none {
         didSet { syncRenderSnapshot() }
     }
+    @Published var flashGel: FlashColorGel = .none {
+        didSet { syncRenderSnapshot() }
+    }
+    @Published var dustScratchesEnabled: Bool = false {
+        didSet { syncRenderSnapshot() }
+    }
+    @Published var frameOverride: FrameOverrideMode = .cameraDefault
+    @Published var whiteBalanceShift: Float = 0.0 {
+        didSet { syncRenderSnapshot() }
+    }
+
     @Published var doubleExposureEnabled: Bool = false {
         didSet {
             if !doubleExposureEnabled {
@@ -66,6 +101,7 @@ final class CameraManager: NSObject, ObservableObject {
         }
     }
     @Published var showGrid: Bool = false
+    @Published var showHorizonLevel: Bool = false
     @Published var grainMultiplier: CGFloat = 1.0 {
         didSet { syncRenderSnapshot() }
     }
@@ -86,6 +122,69 @@ final class CameraManager: NSObject, ObservableObject {
     // PhotoStore reference injected by view
     weak var photoStore: PhotoStore?
 
+    // Computed framing helpers
+    var effectiveFrameStyle: FilmFrameStyle {
+        switch frameOverride {
+        case .cameraDefault:
+            return activeProfile.lutSpec.frameStyle
+        case .none:
+            return activeProfile.isHalfFrame ? .halfFrameDiptych : .none
+        case .instantPolaroid:
+            return .instantPolaroid
+        case .instaxMini:
+            return .instaxMini
+        case .filmSprocket135:
+            return .filmSprocket135
+        case .cinemaAnamorphic:
+            return .cinemaAnamorphic
+        case .slideMount:
+            return .slideMount
+        }
+    }
+
+    var effectiveIsFisheye: Bool {
+        activeProfile.isFisheye || lensAccessory == .fisheye
+    }
+
+    var locksAspectRatio: Bool {
+        if effectiveIsFisheye { return true }
+        switch effectiveFrameStyle {
+        case .none:
+            return false
+        default:
+            return true
+        }
+    }
+
+    var activeAccessoryCount: Int {
+        var count = 0
+        if lensAccessory != .none { count += 1 }
+        if flashGel != .none { count += 1 }
+        if lightLeakStyle != .off { count += 1 }
+        if dustScratchesEnabled { count += 1 }
+        if frameOverride != .cameraDefault { count += 1 }
+        return count
+    }
+
+    var activeAccessoryBadges: [String] {
+        var badges: [String] = []
+        if lensAccessory != .none { badges.append(lensAccessory.badge) }
+        if flashGel != .none { badges.append("\(flashGel.badge) GEL") }
+        if lightLeakStyle != .off { badges.append("LEAK") }
+        if dustScratchesEnabled { badges.append("DUST") }
+        if frameOverride != .cameraDefault { badges.append(frameOverride.badge) }
+        return badges
+    }
+
+    func resetAccessories() {
+        SoundHapticEngine.shared.playButtonTap()
+        lensAccessory = .none
+        flashGel = .none
+        lightLeakStyle = activeProfile.lutSpec.defaultLightLeak ? .random : .off
+        dustScratchesEnabled = false
+        frameOverride = .cameraDefault
+    }
+
     // MARK: - Private AVFoundation Properties
     private let session = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "com.lumaroll.camera.session", qos: .userInitiated)
@@ -97,22 +196,13 @@ final class CameraManager: NSObject, ObservableObject {
     private var currentDevice: AVCaptureDevice?
     private var currentPosition: AVCaptureDevice.Position = .back
     private var wideBaseZoomFactor: CGFloat = 1.0
+    private var pinchStartDisplayZoom: CGFloat = 1.0
     private var isConfigured = false
     private var countdownTimer: Timer?
     private var toastWorkItem: DispatchWorkItem?
 
-    // Thread-safe live filter config for videoDataQueue
-    private struct LiveRenderSnapshot {
-        var profile: CameraProfile
-        var lightLeakEnabled: Bool
-        var grainMultiplier: CGFloat
-    }
     private let snapshotLock = NSLock()
-    private var renderSnapshot = LiveRenderSnapshot(
-        profile: CameraProfile.allCameras[0],
-        lightLeakEnabled: false,
-        grainMultiplier: 1.0
-    )
+    private var renderSnapshot = LiveRenderConfig(profile: CameraProfile.allCameras[0])
 
     override init() {
         super.init()
@@ -180,7 +270,6 @@ final class CameraManager: NSObject, ObservableObject {
         session.beginConfiguration()
         session.sessionPreset = .photo
 
-        // Remove previous input
         if let existingInput = currentVideoInput {
             session.removeInput(existingInput)
             currentVideoInput = nil
@@ -198,7 +287,6 @@ final class CameraManager: NSObject, ObservableObject {
         currentDevice = device
         currentPosition = position
 
-        // Determine optical wide base zoom factor on virtual multi-lens cameras
         let (hasUltraWide, baseWide) = detectLensFactors(for: device, position: position)
         self.wideBaseZoomFactor = baseWide
 
@@ -214,7 +302,6 @@ final class CameraManager: NSObject, ObservableObject {
             device.unlockForConfiguration()
         }
 
-        // Video data output for real-time Metal CoreImage preview
         if !session.outputs.contains(videoDataOutput) {
             videoDataOutput.alwaysDiscardsLateVideoFrames = true
             videoDataOutput.videoSettings = [
@@ -226,7 +313,6 @@ final class CameraManager: NSObject, ObservableObject {
             }
         }
 
-        // Photo output for full-resolution still capture
         if !session.outputs.contains(photoOutput) {
             if session.canAddOutput(photoOutput) {
                 session.addOutput(photoOutput)
@@ -320,13 +406,26 @@ final class CameraManager: NSObject, ObservableObject {
         }
     }
 
-    func setDisplayZoom(_ displayFactor: CGFloat, animated: Bool = true) {
-        SoundHapticEngine.shared.playDialTick()
+    func handlePinchZoom(scale: CGFloat, isBegan: Bool) {
+        guard !isUsingFrontCamera else { return }
+        if isBegan {
+            pinchStartDisplayZoom = currentDisplayZoom
+        }
+        let minDisplay: CGFloat = supportsUltraWide ? 0.5 : 1.0
+        let targetDisplay = max(minDisplay, min(4.0, pinchStartDisplayZoom * scale))
+        setDisplayZoom(targetDisplay, animated: false, silent: true)
+    }
+
+    func setDisplayZoom(_ displayFactor: CGFloat, animated: Bool = true, silent: Bool = false) {
+        if !silent {
+            SoundHapticEngine.shared.playDialTick()
+        }
         sessionQueue.async { [weak self] in
             guard let self = self, let device = self.currentDevice else { return }
             let rawTarget: CGFloat
             if displayFactor < 0.9 && self.supportsUltraWide {
-                rawTarget = 1.0
+                let ratio = max(0.0, (displayFactor - 0.5) / 0.5)
+                rawTarget = 1.0 + ratio * max(0.0, self.wideBaseZoomFactor - 1.0)
             } else {
                 rawTarget = displayFactor * self.wideBaseZoomFactor
             }
@@ -344,7 +443,13 @@ final class CameraManager: NSObject, ObservableObject {
                 }
                 device.unlockForConfiguration()
 
-                let effectiveDisplay = clamped / max(1.0, self.wideBaseZoomFactor)
+                let effectiveDisplay: CGFloat
+                if clamped < self.wideBaseZoomFactor && self.wideBaseZoomFactor > 1.01 {
+                    let frac = (clamped - 1.0) / max(0.01, self.wideBaseZoomFactor - 1.0)
+                    effectiveDisplay = max(0.5, 0.5 + frac * 0.5)
+                } else {
+                    effectiveDisplay = clamped / max(1.0, self.wideBaseZoomFactor)
+                }
                 DispatchQueue.main.async {
                     self.currentDisplayZoom = effectiveDisplay
                 }
@@ -356,7 +461,6 @@ final class CameraManager: NSObject, ObservableObject {
         SoundHapticEngine.shared.playButtonTap()
         sessionQueue.async { [weak self] in
             guard let self = self, let device = self.currentDevice else { return }
-            // Map portrait screen point (0...1, 0...1) to landscape camera sensor coordinates
             let sensorPoint: CGPoint
             if self.currentPosition == .front {
                 sensorPoint = CGPoint(x: point.y, y: point.x)
@@ -385,18 +489,23 @@ final class CameraManager: NSObject, ObservableObject {
     }
 
     func setExposureBias(_ bias: Float) {
+        let clampedLocal = max(-2.0, min(2.0, bias))
+        DispatchQueue.main.async {
+            self.exposureBias = clampedLocal
+        }
         sessionQueue.async { [weak self] in
             guard let self = self, let device = self.currentDevice else { return }
-            let clamped = max(max(-2.0, device.minExposureTargetBias), min(min(2.0, device.maxExposureTargetBias), bias))
+            let clamped = max(max(-2.0, device.minExposureTargetBias), min(min(2.0, device.maxExposureTargetBias), clampedLocal))
             do {
                 try device.lockForConfiguration()
                 device.setExposureTargetBias(clamped, completionHandler: nil)
                 device.unlockForConfiguration()
-                DispatchQueue.main.async {
-                    self.exposureBias = clamped
-                }
             } catch { }
         }
+    }
+
+    func setWhiteBalanceShift(_ shift: Float) {
+        whiteBalanceShift = max(-1.0, min(1.0, shift))
     }
 
     // MARK: - Shutter & Countdown Flow
@@ -453,9 +562,8 @@ final class CameraManager: NSObject, ObservableObject {
 
     private func captureNow() {
         isCapturing = true
-        SoundHapticEngine.shared.playShutter()
+        SoundHapticEngine.shared.playShutter(style: activeProfile.shutterSoundStyle)
 
-        // Brief mechanical shutter blink
         shutterBlinkTrigger = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) { [weak self] in
             self?.shutterBlinkTrigger = false
@@ -499,10 +607,15 @@ final class CameraManager: NSObject, ObservableObject {
 
     private func syncRenderSnapshot() {
         snapshotLock.lock()
-        renderSnapshot = LiveRenderSnapshot(
+        renderSnapshot = LiveRenderConfig(
             profile: activeProfile,
-            lightLeakEnabled: lightLeakEnabled,
-            grainMultiplier: grainMultiplier
+            lensAccessory: lensAccessory,
+            flashGel: flashGel,
+            lightLeakStyle: lightLeakStyle,
+            dustScratchesEnabled: dustScratchesEnabled,
+            whiteBalanceShift: whiteBalanceShift,
+            grainMultiplier: grainMultiplier,
+            simulatedDirectFlash: false
         )
         snapshotLock.unlock()
     }
@@ -523,13 +636,7 @@ extension CameraManager: AVCaptureVideoDataOutputSampleBufferDelegate {
         let config = renderSnapshot
         snapshotLock.unlock()
 
-        let filtered = FilmColorEngine.shared.applyLivePreview(
-            to: rawCI,
-            profile: config.profile,
-            lightLeakEnabled: config.lightLeakEnabled,
-            grainMultiplier: config.grainMultiplier
-        )
-
+        let filtered = FilmColorEngine.shared.applyLivePreview(to: rawCI, config: config)
         previewBridge.pushFrame(filtered)
     }
 }
@@ -557,12 +664,25 @@ extension CameraManager: AVCapturePhotoCaptureDelegate {
         }
     }
 
+    private func currentRenderOptions() -> FilmRenderOptions {
+        FilmRenderOptions(
+            profile: activeProfile,
+            aspectRatio: aspectRatio,
+            dateStamp: dateStamp,
+            lightLeakEnabled: lightLeakEnabled,
+            grainMultiplier: grainMultiplier,
+            lensAccessory: lensAccessory,
+            flashGel: flashGel,
+            lightLeakStyle: lightLeakStyle,
+            dustScratchesEnabled: dustScratchesEnabled,
+            frameOverride: frameOverride,
+            whiteBalanceShift: whiteBalanceShift,
+            simulatedDirectFlash: flashPreference == .on
+        )
+    }
+
     private func handleCapturedRawImage(_ rawImage: UIImage) {
         let profile = activeProfile
-        let aspect = aspectRatio
-        let stamp = dateStamp
-        let leak = lightLeakEnabled
-        let grain = grainMultiplier
 
         // Mode 1: Half-Frame 35mm (needs 2 consecutive shots)
         if profile.isHalfFrame {
@@ -570,13 +690,7 @@ extension CameraManager: AVCapturePhotoCaptureDelegate {
                 pendingHalfFrameFirst = nil
                 isCapturing = false
                 isDeveloping = true
-                let options = FilmRenderOptions(
-                    profile: profile,
-                    aspectRatio: aspect,
-                    dateStamp: stamp,
-                    lightLeakEnabled: leak,
-                    grainMultiplier: grain
-                )
+                let options = currentRenderOptions()
                 Task { @MainActor in
                     let frameNo = self.photoStore?.nextFrameNumber() ?? 1
                     let developed = await Task.detached(priority: .userInitiated) {
@@ -614,13 +728,7 @@ extension CameraManager: AVCapturePhotoCaptureDelegate {
                 pendingDoubleExposureFirst = nil
                 isCapturing = false
                 isDeveloping = true
-                let options = FilmRenderOptions(
-                    profile: profile,
-                    aspectRatio: aspect,
-                    dateStamp: stamp,
-                    lightLeakEnabled: leak,
-                    grainMultiplier: grain
-                )
+                let options = currentRenderOptions()
                 Task { @MainActor in
                     let frameNo = self.photoStore?.nextFrameNumber() ?? 1
                     let developed = await Task.detached(priority: .userInitiated) {
@@ -655,13 +763,7 @@ extension CameraManager: AVCapturePhotoCaptureDelegate {
         // Mode 3: Standard Single Film Shot
         isCapturing = false
         isDeveloping = true
-        let options = FilmRenderOptions(
-            profile: profile,
-            aspectRatio: aspect,
-            dateStamp: stamp,
-            lightLeakEnabled: leak,
-            grainMultiplier: grain
-        )
+        let options = currentRenderOptions()
 
         Task { @MainActor in
             let frameNo = self.photoStore?.nextFrameNumber() ?? 1

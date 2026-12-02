@@ -34,50 +34,68 @@ struct RetroCameraIllustration: View {
         .aspectRatio(1.42, contentMode: .fit)
     }
 
-    // MARK: - CPM35 / GOLD 200 Classic Compact
+    // MARK: - CPM35 / GOLD 200 / DQS Classic Compact
     private var classicCompactBody: some View {
         ZStack {
             RoundedRectangle(cornerRadius: compact ? 8 : 13, style: .continuous)
                 .fill(
                     LinearGradient(
-                        colors: [Color(hex: 0x2F2D2B), Color(hex: 0x171616)],
+                        colors: [Color(hex: 0x353330), Color(hex: 0x1A1918), Color(hex: 0x101011)],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: compact ? 8 : 13, style: .continuous)
-                        .stroke(Color.white.opacity(0.14), lineWidth: 1)
+                        .stroke(Color.white.opacity(0.18), lineWidth: 1)
                 )
 
+            // Brushed leatherette grip strip on left
+            HStack {
+                RoundedRectangle(cornerRadius: compact ? 4 : 7)
+                    .fill(Color.black.opacity(0.35))
+                    .frame(width: compact ? 9 : 17)
+                    .padding(.vertical, compact ? 4 : 8)
+                    .padding(.leading, compact ? 4 : 7)
+                Spacer()
+            }
+
+            // Signature accent stripe
             VStack {
                 Spacer()
                 Rectangle()
-                    .fill(profile.accentColor.opacity(0.92))
-                    .frame(height: compact ? 3 : 5)
-                Spacer().frame(height: compact ? 8 : 15)
+                    .fill(profile.accentColor.opacity(0.95))
+                    .frame(height: compact ? 2.8 : 4.5)
+                Spacer().frame(height: compact ? 7 : 13)
             }
             .clipShape(RoundedRectangle(cornerRadius: compact ? 8 : 13, style: .continuous))
 
+            // Top flash window + optical viewfinder + self-timer LED
             HStack {
                 RoundedRectangle(cornerRadius: 2.5)
-                    .fill(Color.white.opacity(0.85))
-                    .frame(width: compact ? 10 : 18, height: compact ? 5 : 9)
+                    .fill(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.92), Color(hex: 0xD8D4CC)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .frame(width: compact ? 11 : 19, height: compact ? 5 : 9)
                 Spacer()
                 Circle()
                     .fill(profile.accentColor)
-                    .frame(width: compact ? 4 : 6, height: compact ? 4 : 6)
+                    .frame(width: compact ? 3.5 : 5.5, height: compact ? 3.5 : 5.5)
                 RoundedRectangle(cornerRadius: 2)
-                    .fill(Color.black.opacity(0.75))
-                    .overlay(RoundedRectangle(cornerRadius: 2).stroke(Color.white.opacity(0.25), lineWidth: 0.7))
+                    .fill(Color(hex: 0x090A0C))
+                    .overlay(RoundedRectangle(cornerRadius: 2).stroke(Color.white.opacity(0.28), lineWidth: 0.7))
                     .frame(width: compact ? 8 : 13, height: compact ? 6 : 9)
             }
             .padding(.horizontal, compact ? 6 : 12)
             .frame(maxHeight: .infinity, alignment: .top)
             .padding(.top, compact ? 5 : 9)
 
-            lensBarrel(size: compact ? 22 : 40, ringColor: Color(hex: 0xB8B5B0), tintColor: profile.accentColor)
-                .offset(x: compact ? 2 : 4, y: compact ? 3 : 5)
+            lensBarrel(size: compact ? 22 : 41, ringColor: Color(hex: 0xC6C2BC), tintColor: profile.accentColor)
+                .offset(x: compact ? 3 : 5, y: compact ? 3 : 5)
         }
     }
 
@@ -85,46 +103,54 @@ struct RetroCameraIllustration: View {
     private var silverRangefinderBody: some View {
         ZStack {
             RoundedRectangle(cornerRadius: compact ? 8 : 13, style: .continuous)
-                .fill(Color(hex: 0x171A19))
+                .fill(
+                    LinearGradient(
+                        colors: [Color(hex: 0x1D201F), Color(hex: 0x101211)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
                 .overlay(
                     VStack(spacing: 0) {
                         LinearGradient(
-                            colors: [Color(hex: 0xE2E5E4), Color(hex: 0xB0B7B5)],
+                            colors: [Color(hex: 0xEEF0EF), Color(hex: 0xB8BFBD), Color(hex: 0x9CA3A1)],
                             startPoint: .top,
                             endPoint: .bottom
                         )
-                        .frame(height: compact ? 13 : 24)
+                        .frame(height: compact ? 13 : 25)
                         Spacer()
                     }
                     .clipShape(RoundedRectangle(cornerRadius: compact ? 8 : 13, style: .continuous))
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: compact ? 8 : 13, style: .continuous)
-                        .stroke(Color.white.opacity(0.2), lineWidth: 1)
+                        .stroke(Color.white.opacity(0.26), lineWidth: 1)
                 )
 
             HStack(spacing: compact ? 3 : 6) {
                 RoundedRectangle(cornerRadius: 2)
                     .fill(Color(hex: 0x1B2B26))
+                    .overlay(RoundedRectangle(cornerRadius: 2).stroke(Color.white.opacity(0.35), lineWidth: 0.5))
                     .frame(width: compact ? 10 : 18, height: compact ? 6 : 10)
                 RoundedRectangle(cornerRadius: 1.5)
-                    .fill(profile.accentColor.opacity(0.9))
+                    .fill(profile.accentColor.opacity(0.95))
                     .frame(width: compact ? 4 : 7, height: compact ? 5 : 8)
                 Spacer()
                 Circle()
                     .fill(Color(hex: 0x333837))
+                    .overlay(Circle().stroke(Color.white.opacity(0.3), lineWidth: 0.5))
                     .frame(width: compact ? 6 : 10, height: compact ? 6 : 10)
             }
             .padding(.horizontal, compact ? 6 : 12)
             .frame(maxHeight: .infinity, alignment: .top)
             .padding(.top, compact ? 4 : 7)
 
-            lensBarrel(size: compact ? 23 : 42, ringColor: Color(hex: 0xD2D7D5), tintColor: profile.accentColor)
+            lensBarrel(size: compact ? 23 : 42, ringColor: Color(hex: 0xDCE1DF), tintColor: profile.accentColor)
                 .offset(y: compact ? 4 : 8)
         }
     }
 
-    // MARK: - D CLASSIC / 135 NEGA Retro Point & Shoot
+    // MARK: - D CLASSIC / 135 NEGA / FQS R Retro Point & Shoot
     private var retroPlasticBody: some View {
         ZStack {
             RoundedRectangle(cornerRadius: compact ? 8 : 13, style: .continuous)
@@ -137,12 +163,16 @@ struct RetroCameraIllustration: View {
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: compact ? 8 : 13, style: .continuous)
-                        .stroke(profile.accentColor.opacity(0.4), lineWidth: 1)
+                        .stroke(profile.accentColor.opacity(0.45), lineWidth: 1)
                 )
 
             HStack {
                 RoundedRectangle(cornerRadius: compact ? 4 : 7)
-                    .fill(Color.black.opacity(0.35))
+                    .fill(Color.black.opacity(0.42))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: compact ? 4 : 7)
+                            .stroke(Color.white.opacity(0.08), lineWidth: 0.6)
+                    )
                     .frame(width: compact ? 10 : 20)
                     .padding(.vertical, compact ? 4 : 7)
                     .padding(.leading, compact ? 4 : 7)
@@ -165,7 +195,7 @@ struct RetroCameraIllustration: View {
             .frame(maxHeight: .infinity, alignment: .top)
             .padding(.top, compact ? 5 : 9)
 
-            lensBarrel(size: compact ? 21 : 38, ringColor: profile.accentColor.opacity(0.85), tintColor: profile.accentColor)
+            lensBarrel(size: compact ? 21 : 39, ringColor: profile.accentColor.opacity(0.9), tintColor: profile.accentColor)
                 .offset(x: compact ? 3 : 6, y: compact ? 3 : 5)
         }
     }
@@ -176,19 +206,19 @@ struct RetroCameraIllustration: View {
             RoundedRectangle(cornerRadius: compact ? 9 : 15, style: .continuous)
                 .fill(
                     LinearGradient(
-                        colors: [Color(hex: 0xE2E7F0), Color(hex: 0x99A4B8), Color(hex: 0xBAC4D5)],
+                        colors: [Color(hex: 0xECEFF5), Color(hex: 0x9CA7BA), Color(hex: 0xC6CFDE)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: compact ? 9 : 15, style: .continuous)
-                        .stroke(Color.white.opacity(0.6), lineWidth: 1)
+                        .stroke(Color.white.opacity(0.75), lineWidth: 1)
                 )
 
             HStack {
                 Capsule()
-                    .fill(Color.white.opacity(0.95))
+                    .fill(Color.white.opacity(0.96))
                     .overlay(Capsule().stroke(profile.accentColor, lineWidth: 1))
                     .frame(width: compact ? 12 : 22, height: compact ? 5 : 9)
                 Spacer()
@@ -205,26 +235,32 @@ struct RetroCameraIllustration: View {
         }
     }
 
-    // MARK: - FXN 800T / NTC 16 Cinema SLR
+    // MARK: - FXN 800T / NTC 16 / KINO 239 Cinema SLR
     private var cinemaSLRBody: some View {
         ZStack {
             VStack(spacing: 0) {
                 RoundedRectangle(cornerRadius: compact ? 4 : 6)
-                    .fill(Color(hex: 0x26282E))
+                    .fill(
+                        LinearGradient(
+                            colors: [Color(hex: 0x2F323A), Color(hex: 0x1D1F24)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
                     .frame(width: compact ? 18 : 34, height: compact ? 6 : 10)
                     .offset(y: compact ? 2 : 3)
 
                 RoundedRectangle(cornerRadius: compact ? 7 : 12, style: .continuous)
                     .fill(
                         LinearGradient(
-                            colors: [Color(hex: 0x23262E), Color(hex: 0x101216)],
+                            colors: [Color(hex: 0x24272F), Color(hex: 0x0F1115)],
                             startPoint: .top,
                             endPoint: .bottom
                         )
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: compact ? 7 : 12, style: .continuous)
-                            .stroke(Color.white.opacity(0.14), lineWidth: 1)
+                            .stroke(Color.white.opacity(0.18), lineWidth: 1)
                     )
             }
 
@@ -233,12 +269,12 @@ struct RetroCameraIllustration: View {
         }
     }
 
-    // MARK: - PORTRA 400 / EKTAR 100 Classic Chrome SLR
+    // MARK: - PORTRA 400 / EKTAR 100 / SLIDE 64 Classic Chrome SLR
     private var portraitSLRBody: some View {
         ZStack {
             VStack(spacing: 0) {
                 RoundedRectangle(cornerRadius: compact ? 4 : 6)
-                    .fill(Color(hex: 0xD8D4CC))
+                    .fill(Color(hex: 0xE2DFD7))
                     .frame(width: compact ? 18 : 34, height: compact ? 6 : 10)
                     .offset(y: compact ? 2 : 3)
 
@@ -246,18 +282,23 @@ struct RetroCameraIllustration: View {
                     .fill(Color(hex: 0x231F1D))
                     .overlay(
                         VStack(spacing: 0) {
-                            Color(hex: 0xDAD6CE).frame(height: compact ? 8 : 14)
+                            LinearGradient(
+                                colors: [Color(hex: 0xE6E2DA), Color(hex: 0xC6C1B8)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .frame(height: compact ? 8 : 14)
                             Spacer()
                         }
                         .clipShape(RoundedRectangle(cornerRadius: compact ? 7 : 12, style: .continuous))
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: compact ? 7 : 12, style: .continuous)
-                            .stroke(Color.white.opacity(0.22), lineWidth: 1)
+                            .stroke(Color.white.opacity(0.25), lineWidth: 1)
                     )
             }
 
-            lensBarrel(size: compact ? 24 : 43, ringColor: Color(hex: 0xE6E2DA), tintColor: profile.accentColor)
+            lensBarrel(size: compact ? 24 : 43, ringColor: Color(hex: 0xECE8E0), tintColor: profile.accentColor)
                 .offset(y: compact ? 4 : 6)
         }
     }
@@ -268,14 +309,14 @@ struct RetroCameraIllustration: View {
             RoundedRectangle(cornerRadius: compact ? 9 : 14, style: .continuous)
                 .fill(
                     LinearGradient(
-                        colors: [Color(hex: 0xF4EFE6), Color(hex: 0xDDD4C4)],
+                        colors: [Color(hex: 0xF7F3EA), Color(hex: 0xDDD4C4)],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: compact ? 9 : 14, style: .continuous)
-                        .stroke(Color.white.opacity(0.75), lineWidth: 1)
+                        .stroke(Color.white.opacity(0.8), lineWidth: 1)
                 )
 
             HStack(spacing: 0) {
@@ -312,14 +353,14 @@ struct RetroCameraIllustration: View {
             RoundedRectangle(cornerRadius: compact ? 10 : 16, style: .continuous)
                 .fill(
                     LinearGradient(
-                        colors: [Color(hex: 0xEFF7F8), Color(hex: 0xCCE2E6)],
+                        colors: [Color(hex: 0xEFF7F8), Color(hex: 0xC6DFE4)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: compact ? 10 : 16, style: .continuous)
-                        .stroke(Color.white.opacity(0.8), lineWidth: 1)
+                        .stroke(Color.white.opacity(0.85), lineWidth: 1)
                 )
 
             HStack {
@@ -348,14 +389,14 @@ struct RetroCameraIllustration: View {
                 .fill(Color(hex: 0x1E1C1A))
                 .overlay(
                     VStack(spacing: 0) {
-                        Color(hex: 0xD4CEC2).frame(height: compact ? 10 : 19)
+                        Color(hex: 0xD8D2C6).frame(height: compact ? 10 : 19)
                         Spacer()
                     }
                     .clipShape(RoundedRectangle(cornerRadius: compact ? 8 : 13, style: .continuous))
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: compact ? 8 : 13, style: .continuous)
-                        .stroke(profile.accentColor.opacity(0.45), lineWidth: 1)
+                        .stroke(profile.accentColor.opacity(0.5), lineWidth: 1)
                 )
 
             HStack(spacing: compact ? 2 : 3) {
@@ -382,17 +423,16 @@ struct RetroCameraIllustration: View {
             RoundedRectangle(cornerRadius: compact ? 9 : 14, style: .continuous)
                 .fill(
                     LinearGradient(
-                        colors: [Color(hex: 0x2A231B), Color(hex: 0x16120E)],
+                        colors: [Color(hex: 0x2E261E), Color(hex: 0x16120E)],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: compact ? 9 : 14, style: .continuous)
-                        .stroke(profile.accentColor.opacity(0.65), lineWidth: 1.2)
+                        .stroke(profile.accentColor.opacity(0.7), lineWidth: 1.2)
                 )
 
-            // Oversized bulbous fisheye glass globe
             lensBarrel(size: compact ? 29 : 52, ringColor: profile.accentColor, tintColor: Color(hex: 0x3EC7A6))
                 .offset(y: compact ? 1 : 2)
         }
@@ -404,14 +444,14 @@ struct RetroCameraIllustration: View {
             RoundedRectangle(cornerRadius: compact ? 6 : 10, style: .continuous)
                 .fill(
                     LinearGradient(
-                        colors: [Color(hex: 0x262629), Color(hex: 0x111113)],
+                        colors: [Color(hex: 0x28282C), Color(hex: 0x111113)],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: compact ? 6 : 10, style: .continuous)
-                        .stroke(Color.white.opacity(0.2), lineWidth: 1)
+                        .stroke(Color.white.opacity(0.22), lineWidth: 1)
                 )
 
             HStack {
@@ -427,7 +467,7 @@ struct RetroCameraIllustration: View {
             .frame(maxHeight: .infinity, alignment: .top)
             .padding(.top, compact ? 5 : 9)
 
-            lensBarrel(size: compact ? 23 : 42, ringColor: profile.accentColor.opacity(0.85), tintColor: profile.accentColor)
+            lensBarrel(size: compact ? 23 : 42, ringColor: profile.accentColor.opacity(0.9), tintColor: profile.accentColor)
                 .offset(x: compact ? 3 : 5, y: compact ? 3 : 5)
         }
     }
@@ -436,19 +476,23 @@ struct RetroCameraIllustration: View {
     private func lensBarrel(size: CGFloat, ringColor: Color, tintColor: Color) -> some View {
         ZStack {
             Circle()
-                .fill(Color(hex: 0x0C0D0F))
+                .fill(Color(hex: 0x0A0B0D))
                 .frame(width: size, height: size)
-                .shadow(color: .black.opacity(0.55), radius: compact ? 2 : 5, y: compact ? 1 : 2)
+                .shadow(color: .black.opacity(0.65), radius: compact ? 2 : 5, y: compact ? 1 : 2.5)
 
             Circle()
-                .stroke(ringColor.opacity(0.9), lineWidth: compact ? 1.5 : 2.4)
+                .stroke(ringColor.opacity(0.92), lineWidth: compact ? 1.5 : 2.4)
                 .frame(width: size - (compact ? 2 : 4), height: size - (compact ? 2 : 4))
+
+            Circle()
+                .stroke(Color.white.opacity(0.18), lineWidth: 0.7)
+                .frame(width: size * 0.78, height: size * 0.78)
 
             Circle()
                 .fill(
                     RadialGradient(
                         colors: [
-                            tintColor.opacity(0.48),
+                            tintColor.opacity(0.55),
                             Color(hex: 0x121923),
                             Color.black
                         ],
@@ -460,9 +504,14 @@ struct RetroCameraIllustration: View {
                 .frame(width: size * 0.64, height: size * 0.64)
 
             Circle()
-                .fill(Color.white.opacity(0.82))
+                .fill(Color.white.opacity(0.86))
                 .frame(width: size * 0.16, height: size * 0.16)
                 .offset(x: -size * 0.14, y: -size * 0.14)
+
+            Circle()
+                .fill(tintColor.opacity(0.65))
+                .frame(width: size * 0.08, height: size * 0.08)
+                .offset(x: size * 0.12, y: size * 0.12)
         }
     }
 }

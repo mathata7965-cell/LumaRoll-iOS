@@ -80,13 +80,19 @@ final class PhotoStore: ObservableObject {
             cameraCode: options.profile.code,
             aspectRatioRaw: options.aspectRatio.rawValue,
             dateStampRaw: options.dateStamp.rawValue,
-            hasLightLeak: options.lightLeakEnabled,
+            hasLightLeak: options.effectiveLightLeakStyle != .off,
             isDoubleExposure: isDoubleExposure,
             isHalfFrame: isHalfFrame,
             isImported: isImported,
             developedFilename: developedName,
             originalFilename: originalName,
-            frameNumber: number
+            frameNumber: number,
+            lensAccessoryRaw: options.lensAccessory.rawValue,
+            flashGelRaw: options.flashGel.rawValue,
+            lightLeakStyleRaw: options.effectiveLightLeakStyle.rawValue,
+            dustScratchesEnabled: options.dustScratchesEnabled,
+            frameOverrideRaw: options.frameOverride.rawValue,
+            whiteBalanceShift: options.whiteBalanceShift
         )
 
         photos.insert(record, at: 0)
@@ -99,22 +105,8 @@ final class PhotoStore: ObservableObject {
         return record
     }
 
-    func redevelopPhoto(
-        _ photo: CapturedPhoto,
-        with profile: CameraProfile,
-        dateStamp: DateStampMode,
-        lightLeakEnabled: Bool
-    ) -> CapturedPhoto? {
+    func redevelopPhoto(_ photo: CapturedPhoto, options: FilmRenderOptions) -> CapturedPhoto? {
         guard let original = loadOriginalImage(for: photo) else { return nil }
-        let options = FilmRenderOptions(
-            profile: profile,
-            aspectRatio: photo.aspectRatio,
-            dateStamp: dateStamp,
-            lightLeakEnabled: lightLeakEnabled,
-            lightLeakSeed: Int.random(in: 0...9999),
-            grainMultiplier: 1.0,
-            captureDate: photo.createdAt
-        )
 
         let newDeveloped = FilmColorEngine.shared.developPhoto(original, options: options, frameNumber: photo.frameNumber)
         let developedURL = baseDirectory.appendingPathComponent(photo.developedFilename)
@@ -127,17 +119,23 @@ final class PhotoStore: ObservableObject {
         let updated = CapturedPhoto(
             id: photo.id,
             createdAt: photo.createdAt,
-            cameraId: profile.id,
-            cameraCode: profile.code,
-            aspectRatioRaw: photo.aspectRatioRaw,
-            dateStampRaw: dateStamp.rawValue,
-            hasLightLeak: lightLeakEnabled,
+            cameraId: options.profile.id,
+            cameraCode: options.profile.code,
+            aspectRatioRaw: options.aspectRatio.rawValue,
+            dateStampRaw: options.dateStamp.rawValue,
+            hasLightLeak: options.effectiveLightLeakStyle != .off,
             isDoubleExposure: photo.isDoubleExposure,
             isHalfFrame: photo.isHalfFrame,
             isImported: photo.isImported,
             developedFilename: photo.developedFilename,
             originalFilename: photo.originalFilename,
-            frameNumber: photo.frameNumber
+            frameNumber: photo.frameNumber,
+            lensAccessoryRaw: options.lensAccessory.rawValue,
+            flashGelRaw: options.flashGel.rawValue,
+            lightLeakStyleRaw: options.effectiveLightLeakStyle.rawValue,
+            dustScratchesEnabled: options.dustScratchesEnabled,
+            frameOverrideRaw: options.frameOverride.rawValue,
+            whiteBalanceShift: options.whiteBalanceShift
         )
 
         if let idx = photos.firstIndex(where: { $0.id == photo.id }) {
@@ -146,6 +144,30 @@ final class PhotoStore: ObservableObject {
         }
 
         return updated
+    }
+
+    func redevelopPhoto(
+        _ photo: CapturedPhoto,
+        with profile: CameraProfile,
+        dateStamp: DateStampMode,
+        lightLeakEnabled: Bool
+    ) -> CapturedPhoto? {
+        let options = FilmRenderOptions(
+            profile: profile,
+            aspectRatio: photo.aspectRatio,
+            dateStamp: dateStamp,
+            lightLeakEnabled: lightLeakEnabled,
+            lightLeakSeed: Int.random(in: 0...9999),
+            grainMultiplier: 1.0,
+            captureDate: photo.createdAt,
+            lensAccessory: photo.lensAccessory,
+            flashGel: photo.flashGel,
+            lightLeakStyle: lightLeakEnabled ? .random : .off,
+            dustScratchesEnabled: photo.hasDustScratches,
+            frameOverride: photo.frameOverride,
+            whiteBalanceShift: photo.wbShift
+        )
+        return redevelopPhoto(photo, options: options)
     }
 
     func deletePhoto(_ photo: CapturedPhoto) {

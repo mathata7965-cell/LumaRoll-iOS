@@ -28,9 +28,10 @@ final class MetalPreviewBridge {
 struct MetalCameraPreview: UIViewRepresentable {
     let bridge: MetalPreviewBridge
     var onTapPoint: ((CGPoint, CGSize) -> Void)?
+    var onPinchZoom: ((CGFloat, Bool) -> Void)?
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(bridge: bridge, onTapPoint: onTapPoint)
+        Coordinator(bridge: bridge, onTapPoint: onTapPoint, onPinchZoom: onPinchZoom)
     }
 
     func makeUIView(context: Context) -> MTKView {
@@ -50,11 +51,19 @@ struct MetalCameraPreview: UIViewRepresentable {
             action: #selector(Coordinator.handleTap(_:))
         )
         mtkView.addGestureRecognizer(tapGesture)
+
+        let pinchGesture = UIPinchGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handlePinch(_:))
+        )
+        mtkView.addGestureRecognizer(pinchGesture)
+
         return mtkView
     }
 
     func updateUIView(_ uiView: MTKView, context: Context) {
         context.coordinator.onTapPoint = onTapPoint
+        context.coordinator.onPinchZoom = onPinchZoom
         bridge.metalView = uiView
     }
 
@@ -63,11 +72,17 @@ struct MetalCameraPreview: UIViewRepresentable {
         private let commandQueue: MTLCommandQueue?
         private let colorSpace = CGColorSpaceCreateDeviceRGB()
         var onTapPoint: ((CGPoint, CGSize) -> Void)?
+        var onPinchZoom: ((CGFloat, Bool) -> Void)?
 
-        init(bridge: MetalPreviewBridge, onTapPoint: ((CGPoint, CGSize) -> Void)?) {
+        init(
+            bridge: MetalPreviewBridge,
+            onTapPoint: ((CGPoint, CGSize) -> Void)?,
+            onPinchZoom: ((CGFloat, Bool) -> Void)?
+        ) {
             self.bridge = bridge
             self.commandQueue = FilmColorEngine.shared.mtlDevice?.makeCommandQueue()
             self.onTapPoint = onTapPoint
+            self.onPinchZoom = onPinchZoom
             super.init()
         }
 
@@ -75,6 +90,12 @@ struct MetalCameraPreview: UIViewRepresentable {
             guard let view = recognizer.view else { return }
             let location = recognizer.location(in: view)
             onTapPoint?(location, view.bounds.size)
+        }
+
+        @objc func handlePinch(_ recognizer: UIPinchGestureRecognizer) {
+            if recognizer.state == .began || recognizer.state == .changed {
+                onPinchZoom?(recognizer.scale, recognizer.state == .began)
+            }
         }
 
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {

@@ -15,7 +15,7 @@ struct DarkroomGalleryView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color(hex: 0x0B0B0D).ignoresSafeArea()
+                Color(hex: 0x09090B).ignoresSafeArea()
 
                 if photoStore.photos.isEmpty {
                     emptyDarkroomView
@@ -45,7 +45,7 @@ struct DarkroomGalleryView: View {
             .navigationTitle("暗房底片捲")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarColorScheme(.dark, for: .navigationBar)
-            .toolbarBackground(Color(hex: 0x0B0B0D), for: .navigationBar)
+            .toolbarBackground(Color(hex: 0x09090B), for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -71,7 +71,7 @@ struct DarkroomGalleryView: View {
                     .foregroundColor(Color(hex: 0xFF7A2F))
                 Text("FILM ROLL • 共 \(photoStore.photos.count) 張底片")
                     .font(.system(size: 12, weight: .bold, design: .monospaced))
-                    .foregroundColor(Color.white.opacity(0.8))
+                    .foregroundColor(Color.white.opacity(0.84))
             }
             Spacer()
             Text("點按檢視或重沖")
@@ -82,7 +82,7 @@ struct DarkroomGalleryView: View {
         .padding(.vertical, 9)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color(hex: 0x16161A))
+                .fill(Color(hex: 0x141519))
                 .overlay(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .stroke(Color.white.opacity(0.08), lineWidth: 1)
@@ -115,7 +115,7 @@ private struct DarkroomGridTile: View {
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             Rectangle()
-                .fill(Color(hex: 0x18181C))
+                .fill(Color(hex: 0x16171B))
                 .aspectRatio(0.82, contentMode: .fit)
                 .overlay {
                     if let thumb = thumb {
@@ -126,9 +126,24 @@ private struct DarkroomGridTile: View {
                 }
                 .clipped()
 
-            // Bottom film sprocket badge
+            if photo.hasOpticalAccessoryBadge {
+                VStack {
+                    HStack {
+                        Spacer()
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundColor(Color(hex: 0xFFE3B3))
+                            .padding(4)
+                            .background(Color.black.opacity(0.55))
+                            .clipShape(Circle())
+                    }
+                    Spacer()
+                }
+                .padding(5)
+            }
+
             LinearGradient(
-                colors: [Color.black.opacity(0.75), Color.clear],
+                colors: [Color.black.opacity(0.78), Color.clear],
                 startPoint: .bottom,
                 endPoint: .top
             )
@@ -138,6 +153,7 @@ private struct DarkroomGridTile: View {
                 Text(photo.cameraCode)
                     .font(.system(size: 9, weight: .heavy, design: .monospaced))
                     .foregroundColor(photo.profile.accentColor)
+                    .lineLimit(1)
                 Spacer()
                 Text(String(format: "#%02d", photo.frameNumber))
                     .font(.system(size: 9, weight: .semibold, design: .monospaced))
@@ -149,7 +165,7 @@ private struct DarkroomGridTile: View {
         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .stroke(Color.white.opacity(0.1), lineWidth: 0.7)
+                .stroke(Color.white.opacity(0.11), lineWidth: 0.7)
         )
         .onAppear {
             if thumb == nil {
@@ -170,9 +186,16 @@ private struct DarkroomPhotoInspector: View {
     @State private var originalImage: UIImage? = nil
     @State private var showingOriginal = false
     @State private var showRedevelopDrawer = false
+
     @State private var redevelopProfile: CameraProfile
     @State private var redevelopDateStamp: DateStampMode
-    @State private var redevelopLightLeak: Bool
+    @State private var redevelopLeakStyle: LightLeakStyle
+    @State private var redevelopLens: LensAccessory
+    @State private var redevelopGel: FlashColorGel
+    @State private var redevelopDust: Bool
+    @State private var redevelopFrame: FrameOverrideMode
+    @State private var redevelopWB: Float
+
     @State private var isProcessing = false
     @State private var toastText: String? = nil
     @State private var confirmDelete = false
@@ -182,7 +205,12 @@ private struct DarkroomPhotoInspector: View {
         self.photoStore = photoStore
         self._redevelopProfile = State(initialValue: initialPhoto.profile)
         self._redevelopDateStamp = State(initialValue: initialPhoto.dateStamp)
-        self._redevelopLightLeak = State(initialValue: initialPhoto.hasLightLeak)
+        self._redevelopLeakStyle = State(initialValue: initialPhoto.lightLeakStyle)
+        self._redevelopLens = State(initialValue: initialPhoto.lensAccessory)
+        self._redevelopGel = State(initialValue: initialPhoto.flashGel)
+        self._redevelopDust = State(initialValue: initialPhoto.hasDustScratches)
+        self._redevelopFrame = State(initialValue: initialPhoto.frameOverride)
+        self._redevelopWB = State(initialValue: initialPhoto.wbShift)
     }
 
     private var canRedevelop: Bool {
@@ -202,7 +230,6 @@ private struct DarkroomPhotoInspector: View {
 
                 Spacer(minLength: 8)
 
-                // Photo canvas with press-and-hold original comparison
                 ZStack {
                     if let displayImg = (showingOriginal ? originalImage : developedImage) ?? developedImage {
                         Image(uiImage: displayImg)
@@ -239,9 +266,9 @@ private struct DarkroomPhotoInspector: View {
                     }
 
                     if isProcessing {
-                        ProgressView("重新沖印中...")
+                        ProgressView("暗房重新沖印中...")
                             .padding(16)
-                            .background(Color.black.opacity(0.8))
+                            .background(Color.black.opacity(0.84))
                             .cornerRadius(12)
                             .tint(.white)
                             .foregroundColor(.white)
@@ -340,7 +367,6 @@ private struct DarkroomPhotoInspector: View {
 
     private var bottomActionBar: some View {
         HStack(spacing: 12) {
-            // Save to Apple Photos
             Button {
                 guard let img = developedImage else { return }
                 SoundHapticEngine.shared.playButtonTap()
@@ -351,7 +377,6 @@ private struct DarkroomPhotoInspector: View {
                 actionPill(icon: "square.and.arrow.down", title: "存到相簿")
             }
 
-            // Re-develop with another camera
             if canRedevelop {
                 Button {
                     SoundHapticEngine.shared.playButtonTap()
@@ -363,7 +388,6 @@ private struct DarkroomPhotoInspector: View {
                 }
             }
 
-            // Native iOS ShareLink
             ShareLink(item: photoStore.developedFileURL(for: photo)) {
                 actionPill(icon: "square.and.arrow.up", title: "分享")
             }
@@ -390,7 +414,7 @@ private struct DarkroomPhotoInspector: View {
     }
 
     private var redevelopPanel: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 11) {
             HStack {
                 Text("暗房重沖 RE-DEVELOP")
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
@@ -406,32 +430,84 @@ private struct DarkroomPhotoInspector: View {
 
             FilmDialBar(activeProfile: $redevelopProfile, cameras: singleShotCameras)
 
+            // Cycleable optical & analog chips
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    redevChip(
+                        icon: redevelopLens.iconName,
+                        title: redevelopLens == .none ? "鏡頭:原" : redevelopLens.title,
+                        active: redevelopLens != .none
+                    ) {
+                        redevelopLens = nextCase(redevelopLens)
+                    }
+
+                    redevChip(
+                        icon: "bolt.fill",
+                        title: redevelopGel == .none ? "色片:無" : redevelopGel.title,
+                        active: redevelopGel != .none
+                    ) {
+                        redevelopGel = nextCase(redevelopGel)
+                    }
+
+                    redevChip(
+                        icon: "sun.max.fill",
+                        title: redevelopLeakStyle == .off ? "漏光:關" : "漏光:\(redevelopLeakStyle.title)",
+                        active: redevelopLeakStyle != .off
+                    ) {
+                        redevelopLeakStyle = redevelopLeakStyle.next
+                    }
+
+                    redevChip(
+                        icon: "sparkles.rectangle.stack",
+                        title: "刮痕",
+                        active: redevelopDust
+                    ) {
+                        redevelopDust.toggle()
+                    }
+
+                    redevChip(
+                        icon: "photo.artframe",
+                        title: redevelopFrame == .cameraDefault ? "相框:預設" : redevelopFrame.title,
+                        active: redevelopFrame != .cameraDefault
+                    ) {
+                        redevelopFrame = nextCase(redevelopFrame)
+                    }
+
+                    redevChip(
+                        icon: "calendar",
+                        title: "日期 \(redevelopDateStamp.shortBadge)",
+                        active: redevelopDateStamp != .off
+                    ) {
+                        redevelopDateStamp = redevelopDateStamp.next
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+
+            // WB + Apply Row
             HStack(spacing: 10) {
-                Button {
-                    redevelopDateStamp = redevelopDateStamp.next
-                } label: {
-                    Label("日期 \(redevelopDateStamp.shortBadge)", systemImage: "calendar")
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
-                        .foregroundColor(redevelopDateStamp != .off ? .black : .white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(redevelopDateStamp != .off ? redevelopProfile.accentColor : Color.white.opacity(0.1))
-                        .clipShape(Capsule())
-                }
+                Text("WB")
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundColor(Color.white.opacity(0.55))
+
+                Slider(
+                    value: Binding(
+                        get: { Double(redevelopWB) },
+                        set: { redevelopWB = Float($0) }
+                    ),
+                    in: -1.0...1.0,
+                    step: 0.1
+                )
+                .tint(redevelopProfile.accentColor)
 
                 Button {
-                    redevelopLightLeak.toggle()
+                    redevelopWB = 0.0
                 } label: {
-                    Label("漏光", systemImage: "sun.max.fill")
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
-                        .foregroundColor(redevelopLightLeak ? .black : .white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(redevelopLightLeak ? redevelopProfile.accentColor : Color.white.opacity(0.1))
-                        .clipShape(Capsule())
+                    Text(abs(redevelopWB) < 0.05 ? "AUTO" : "\(Int(round(6500 + Double(redevelopWB) * 2400)))K")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundColor(abs(redevelopWB) < 0.05 ? Color.white.opacity(0.5) : redevelopProfile.accentColor)
+                        .frame(width: 44)
                 }
-
-                Spacer()
 
                 Button {
                     applyRedevelop()
@@ -447,32 +523,65 @@ private struct DarkroomPhotoInspector: View {
             }
             .padding(.horizontal, 16)
         }
-        .padding(.vertical, 14)
-        .background(Color(hex: 0x131317))
+        .padding(.vertical, 13)
+        .background(Color(hex: 0x131418))
+    }
+
+    private func redevChip(icon: String, title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            SoundHapticEngine.shared.playDialTick()
+            action()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 11, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+            }
+            .foregroundColor(active ? .black : .white.opacity(0.8))
+            .padding(.horizontal, 11)
+            .padding(.vertical, 7)
+            .background(active ? redevelopProfile.accentColor : Color.white.opacity(0.1))
+            .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func nextCase<T: CaseIterable & Equatable>(_ value: T) -> T {
+        let all = Array(T.allCases)
+        guard let idx = all.firstIndex(of: value) else { return all[0] }
+        return all[(idx + 1) % all.count]
     }
 
     private func applyRedevelop() {
         isProcessing = true
-        let targetProfile = redevelopProfile
-        let targetStamp = redevelopDateStamp
-        let targetLeak = redevelopLightLeak
         let currentPhoto = photo
+        let options = FilmRenderOptions(
+            profile: redevelopProfile,
+            aspectRatio: currentPhoto.aspectRatio,
+            dateStamp: redevelopDateStamp,
+            lightLeakEnabled: redevelopLeakStyle != .off,
+            lightLeakSeed: Int.random(in: 0...9999),
+            grainMultiplier: 1.0,
+            captureDate: currentPhoto.createdAt,
+            lensAccessory: redevelopLens,
+            flashGel: redevelopGel,
+            lightLeakStyle: redevelopLeakStyle,
+            dustScratchesEnabled: redevelopDust,
+            frameOverride: redevelopFrame,
+            whiteBalanceShift: redevelopWB
+        )
 
         Task {
             let updated = await MainActor.run {
-                photoStore.redevelopPhoto(
-                    currentPhoto,
-                    with: targetProfile,
-                    dateStamp: targetStamp,
-                    lightLeakEnabled: targetLeak
-                )
+                photoStore.redevelopPhoto(currentPhoto, options: options)
             }
             await MainActor.run {
                 if let updated = updated {
                     self.photo = updated
                     self.developedImage = photoStore.loadDevelopedImage(for: updated)
                     SoundHapticEngine.shared.playSuccess()
-                    showToast("已用 \(targetProfile.code) 重新沖印")
+                    showToast("已用 \(redevelopProfile.code) 重新沖印")
                 }
                 self.isProcessing = false
                 withAnimation { self.showRedevelopDrawer = false }

@@ -1,12 +1,20 @@
 import SwiftUI
 
+private enum AccessoryRackTab: String, CaseIterable {
+    case lens = "鏡頭配件"
+    case gel = "閃燈色片"
+    case fx = "底片特效"
+}
+
 struct CameraShelfView: View {
     @ObservedObject var cameraManager: CameraManager
     @ObservedObject var photoStore: PhotoStore
+    var initialFocus: ShelfInitialFocus = .cameras
     @Environment(\.dismiss) private var dismiss
 
     @State private var selectedCategory: CameraCategory = .all
-    @State private var showBodySettings = false
+    @State private var rackTab: AccessoryRackTab = .lens
+    @State private var isRackExpanded: Bool = true
 
     private let columns = [
         GridItem(.flexible(), spacing: 12),
@@ -28,58 +36,284 @@ struct CameraShelfView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color(hex: 0x0A0A0C).ignoresSafeArea()
+                Color(hex: 0x09090B).ignoresSafeArea()
 
                 VStack(spacing: 0) {
-                    // Clean horizontal category tabs
+                    // Dazz Physical Accessories Rack (Lens / Color Gel / Light Leak & Dust & Frame)
+                    accessoriesRack
+                        .padding(.horizontal, 14)
+                        .padding(.top, 8)
+                        .padding(.bottom, 10)
+
+                    // Category Filter Tabs
                     categoryBar
-                        .padding(.top, 6)
-                        .padding(.bottom, 12)
+                        .padding(.bottom, 10)
 
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 14) {
-                            // Subtle active camera summary strip
+                        VStack(alignment: .leading, spacing: 12) {
                             activeCameraStrip
 
-                            // 2-Column Clean Camera Collection Grid
                             LazyVGrid(columns: columns, spacing: 12) {
                                 ForEach(filteredCameras) { profile in
                                     cameraCard(for: profile)
                                 }
                             }
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, 14)
                         .padding(.bottom, 28)
                     }
                 }
             }
-            .navigationTitle("底片機型  (\(CameraProfile.allCameras.count))")
+            .navigationTitle("相機與光學配件 (\(CameraProfile.allCameras.count))")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarColorScheme(.dark, for: .navigationBar)
-            .toolbarBackground(Color(hex: 0x0A0A0C), for: .navigationBar)
+            .toolbarBackground(Color(hex: 0x09090B), for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button {
-                        SoundHapticEngine.shared.playButtonTap()
-                        showBodySettings = true
-                    } label: {
-                        Image(systemName: "gearshape")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundColor(Color.white.opacity(0.8))
+                    if cameraManager.activeAccessoryCount > 0 {
+                        Button("重設配件") {
+                            cameraManager.resetAccessories()
+                        }
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(Color.white.opacity(0.75))
                     }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("完成") { dismiss() }
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 15, weight: .bold))
                         .foregroundColor(cameraManager.activeProfile.accentColor)
                 }
             }
-            .sheet(isPresented: $showBodySettings) {
-                BodySettingsSheet(cameraManager: cameraManager, photoStore: photoStore)
+            .onAppear {
+                isRackExpanded = (initialFocus == .accessories) || (cameraManager.activeAccessoryCount > 0)
             }
         }
+        .presentationDetents([.fraction(0.84), .large])
+        .presentationDragIndicator(.visible)
         .preferredColorScheme(.dark)
+    }
+
+    // MARK: - Dazz Physical Accessories Rack
+
+    private var accessoriesRack: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 8) {
+                ForEach(AccessoryRackTab.allCases, id: \.self) { tab in
+                    let isSelected = (tab == rackTab) && isRackExpanded
+                    Button {
+                        SoundHapticEngine.shared.playDialTick()
+                        withAnimation(.easeInOut(duration: 0.16)) {
+                            if rackTab == tab {
+                                isRackExpanded.toggle()
+                            } else {
+                                rackTab = tab
+                                isRackExpanded = true
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(tab.rawValue)
+                                .font(.system(size: 11.5, weight: isSelected ? .bold : .semibold))
+                            if tabDotActive(for: tab) {
+                                Circle()
+                                    .fill(cameraManager.activeProfile.accentColor)
+                                    .frame(width: 5, height: 5)
+                            }
+                        }
+                        .foregroundColor(isSelected ? .black : Color.white.opacity(0.76))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 7)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(isSelected ? cameraManager.activeProfile.accentColor : Color(hex: 0x1A1B20))
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            if isRackExpanded {
+                switch rackTab {
+                case .lens:
+                    lensRackRow
+                case .gel:
+                    colorGelRackRow
+                case .fx:
+                    filmFxRackRow
+                }
+            }
+        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color(hex: 0x121317))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(Color.white.opacity(0.09), lineWidth: 0.8)
+                )
+        )
+    }
+
+    private func tabDotActive(for tab: AccessoryRackTab) -> Bool {
+        switch tab {
+        case .lens: return cameraManager.lensAccessory != .none
+        case .gel: return cameraManager.flashGel != .none
+        case .fx: return cameraManager.lightLeakStyle != .off || cameraManager.dustScratchesEnabled || cameraManager.frameOverride != .cameraDefault
+        }
+    }
+
+    private var lensRackRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(LensAccessory.allCases) { lens in
+                    let isSelected = (cameraManager.lensAccessory == lens)
+                    Button {
+                        SoundHapticEngine.shared.playDialTick()
+                        cameraManager.lensAccessory = lens
+                    } label: {
+                        VStack(spacing: 5) {
+                            Image(systemName: lens.iconName)
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(isSelected ? .black : Color.white.opacity(0.84))
+                                .frame(width: 38, height: 34)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                        .fill(isSelected ? cameraManager.activeProfile.accentColor : Color(hex: 0x1D1E24))
+                                )
+
+                            Text(lens.title)
+                                .font(.system(size: 10, weight: isSelected ? .bold : .medium))
+                                .foregroundColor(isSelected ? cameraManager.activeProfile.accentColor : Color.white.opacity(0.65))
+                        }
+                        .frame(width: 56)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 2)
+        }
+    }
+
+    private var colorGelRackRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                ForEach(FlashColorGel.allCases) { gel in
+                    let isSelected = (cameraManager.flashGel == gel)
+                    Button {
+                        SoundHapticEngine.shared.playDialTick()
+                        cameraManager.flashGel = gel
+                    } label: {
+                        VStack(spacing: 5) {
+                            ZStack {
+                                if gel == .none {
+                                    Circle()
+                                        .stroke(Color.white.opacity(0.35), lineWidth: 1.5)
+                                        .frame(width: 32, height: 32)
+                                        .overlay(
+                                            Image(systemName: "nosign")
+                                                .font(.system(size: 13))
+                                                .foregroundColor(Color.white.opacity(0.65))
+                                        )
+                                } else {
+                                    Circle()
+                                        .fill(Color(hex: gel.hex))
+                                        .frame(width: 32, height: 32)
+                                        .shadow(color: Color(hex: gel.hex).opacity(isSelected ? 0.85 : 0.25), radius: isSelected ? 7 : 2)
+                                }
+                            }
+                            .padding(3)
+                            .overlay(
+                                Circle()
+                                    .stroke(isSelected ? Color.white : Color.clear, lineWidth: 1.6)
+                            )
+
+                            Text(gel.title)
+                                .font(.system(size: 10, weight: isSelected ? .bold : .medium))
+                                .foregroundColor(isSelected ? .white : Color.white.opacity(0.62))
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 4)
+        }
+    }
+
+    private var filmFxRackRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            // Light leak styles + Dust & Scratches
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 7) {
+                    Text("漏光")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundColor(Color.white.opacity(0.45))
+
+                    ForEach(LightLeakStyle.allCases) { style in
+                        let active = (cameraManager.lightLeakStyle == style)
+                        Button {
+                            SoundHapticEngine.shared.playDialTick()
+                            cameraManager.lightLeakStyle = style
+                        } label: {
+                            Text(style.title)
+                                .font(.system(size: 11, weight: active ? .bold : .medium))
+                                .foregroundColor(active ? .black : Color.white.opacity(0.75))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(active ? cameraManager.activeProfile.accentColor : Color(hex: 0x1E1F25))
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Divider().frame(height: 16).background(Color.white.opacity(0.15))
+
+                    Button {
+                        SoundHapticEngine.shared.playButtonTap()
+                        cameraManager.dustScratchesEnabled.toggle()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "sparkles.rectangle.stack")
+                                .font(.system(size: 11))
+                            Text("灰塵刮痕")
+                                .font(.system(size: 11, weight: cameraManager.dustScratchesEnabled ? .bold : .medium))
+                        }
+                        .foregroundColor(cameraManager.dustScratchesEnabled ? .black : Color.white.opacity(0.75))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(cameraManager.dustScratchesEnabled ? cameraManager.activeProfile.accentColor : Color(hex: 0x1E1F25))
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            // Frame override selector
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 7) {
+                    Text("邊框")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundColor(Color.white.opacity(0.45))
+
+                    ForEach(FrameOverrideMode.allCases) { mode in
+                        let active = (cameraManager.frameOverride == mode)
+                        Button {
+                            SoundHapticEngine.shared.playDialTick()
+                            cameraManager.frameOverride = mode
+                        } label: {
+                            Text(mode.title)
+                                .font(.system(size: 11, weight: active ? .bold : .medium))
+                                .foregroundColor(active ? .black : Color.white.opacity(0.75))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(active ? Color.white : Color(hex: 0x1E1F25))
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
     }
 
     // MARK: - Category Tabs
@@ -102,13 +336,13 @@ struct CameraShelfView: View {
                             .padding(.vertical, 6)
                             .background(
                                 Capsule()
-                                    .fill(isSelected ? Color.white : Color(hex: 0x16161A))
+                                    .fill(isSelected ? Color.white : Color(hex: 0x17181C))
                             )
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 14)
         }
     }
 
@@ -139,15 +373,15 @@ struct CameraShelfView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(hex: 0x151519))
+                .fill(Color(hex: 0x141519))
                 .overlay(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(Color.white.opacity(0.08), lineWidth: 0.8)
+                        .stroke(profile.accentColor.opacity(0.28), lineWidth: 0.8)
                 )
         )
     }
 
-    // MARK: - Minimal Camera Card
+    // MARK: - Skeuomorphic Camera Card
 
     private func cameraCard(for profile: CameraProfile) -> some View {
         let isSelected = (profile.id == cameraManager.activeProfile.id)
@@ -159,17 +393,23 @@ struct CameraShelfView: View {
                 cameraManager.activeProfile = profile
                 dismiss()
             } label: {
-                VStack(alignment: .leading, spacing: 10) {
-                    // Era tag
-                    Text(profile.eraTag)
-                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                        .foregroundColor(isSelected ? .black : Color.white.opacity(0.58))
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2.5)
-                        .background(isSelected ? profile.accentColor : Color.white.opacity(0.08))
-                        .clipShape(Capsule())
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack(spacing: 5) {
+                        if isSelected {
+                            Circle()
+                                .fill(profile.accentColor)
+                                .frame(width: 5.5, height: 5.5)
+                                .shadow(color: profile.accentColor, radius: 3)
+                        }
+                        Text(profile.eraTag)
+                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                            .foregroundColor(isSelected ? .black : Color.white.opacity(0.60))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2.5)
+                            .background(isSelected ? profile.accentColor : Color.white.opacity(0.08))
+                            .clipShape(Capsule())
+                    }
 
-                    // Camera illustration
                     HStack {
                         Spacer()
                         RetroCameraIllustration(profile: profile, compact: false)
@@ -178,7 +418,6 @@ struct CameraShelfView: View {
                     }
                     .padding(.vertical, 2)
 
-                    // Name, subtitle & 3-dot film palette preview
                     VStack(alignment: .leading, spacing: 3) {
                         HStack {
                             Text(profile.code)
@@ -207,19 +446,26 @@ struct CameraShelfView: View {
                 .padding(12)
                 .background(
                     RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .fill(isSelected ? Color(hex: 0x1E1E24) : Color(hex: 0x141418))
+                        .fill(
+                            LinearGradient(
+                                colors: isSelected
+                                    ? [Color(hex: 0x22232A), Color(hex: 0x16171C)]
+                                    : [Color(hex: 0x17181D), Color(hex: 0x111216)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
                         .overlay(
                             RoundedRectangle(cornerRadius: 15, style: .continuous)
                                 .stroke(
-                                    isSelected ? profile.accentColor : Color.white.opacity(0.07),
-                                    lineWidth: isSelected ? 1.4 : 0.8
+                                    isSelected ? profile.accentColor : Color.white.opacity(0.08),
+                                    lineWidth: isSelected ? 1.5 : 0.8
                                 )
                         )
                 )
             }
             .buttonStyle(.plain)
 
-            // Favorite Star toggle
             Button {
                 cameraManager.toggleFavorite(cameraId: profile.id)
             } label: {
@@ -230,114 +476,5 @@ struct CameraShelfView: View {
             }
             .buttonStyle(.plain)
         }
-    }
-}
-
-// MARK: - Clean Body & Darkroom Settings Sheet
-
-private struct BodySettingsSheet: View {
-    @ObservedObject var cameraManager: CameraManager
-    @ObservedObject var photoStore: PhotoStore
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            ZStack {
-                Color(hex: 0x0A0A0C).ignoresSafeArea()
-
-                ScrollView {
-                    VStack(spacing: 16) {
-                        // Grain intensity selector
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Text("底片顆粒感")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundColor(.white)
-                                Spacer()
-                                Text(grainLabel)
-                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                    .foregroundColor(cameraManager.activeProfile.accentColor)
-                            }
-
-                            HStack(spacing: 8) {
-                                grainPill("無", value: 0.0)
-                                grainPill("柔和", value: 0.6)
-                                grainPill("標準", value: 1.0)
-                                grainPill("濃郁", value: 1.45)
-                            }
-                        }
-                        .padding(14)
-                        .background(Color(hex: 0x151519))
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-
-                        // Switches
-                        VStack(spacing: 0) {
-                            settingToggle("構圖九宮格", subtitle: "觀景窗顯示三分輔助線", isOn: $cameraManager.showGrid)
-                            Divider().background(Color.white.opacity(0.07)).padding(.leading, 14)
-                            settingToggle("機械快門與撥盤音效", subtitle: "隨手機靜音開關自動靜音", isOn: $cameraManager.soundEnabled)
-                            Divider().background(Color.white.opacity(0.07)).padding(.leading, 14)
-                            settingToggle("自動存入 iPhone 系統相簿", subtitle: "同時保留於 App 暗房底片捲", isOn: $photoStore.autoSaveToPhotos)
-                        }
-                        .background(Color(hex: 0x151519))
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }
-                    .padding(16)
-                }
-            }
-            .navigationTitle("機身設定")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarColorScheme(.dark, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("完成") { dismiss() }
-                        .foregroundColor(cameraManager.activeProfile.accentColor)
-                }
-            }
-        }
-        .presentationDetents([.medium])
-        .preferredColorScheme(.dark)
-    }
-
-    private var grainLabel: String {
-        if cameraManager.grainMultiplier < 0.1 { return "OFF" }
-        if cameraManager.grainMultiplier < 0.8 { return "SOFT" }
-        if cameraManager.grainMultiplier < 1.2 { return "STD" }
-        return "HEAVY"
-    }
-
-    private func grainPill(_ title: String, value: CGFloat) -> some View {
-        let active = abs(cameraManager.grainMultiplier - value) < 0.15
-        return Button {
-            SoundHapticEngine.shared.playDialTick()
-            cameraManager.grainMultiplier = value
-        } label: {
-            Text(title)
-                .font(.system(size: 12, weight: active ? .bold : .medium))
-                .foregroundColor(active ? .black : Color.white.opacity(0.72))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 7)
-                .background(active ? cameraManager.activeProfile.accentColor : Color.white.opacity(0.08))
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func settingToggle(_ title: String, subtitle: String, isOn: Binding<Bool>) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(.white)
-                Text(subtitle)
-                    .font(.system(size: 11))
-                    .foregroundColor(Color.white.opacity(0.48))
-            }
-            Spacer()
-            Toggle("", isOn: isOn)
-                .labelsHidden()
-                .tint(cameraManager.activeProfile.accentColor)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
     }
 }
